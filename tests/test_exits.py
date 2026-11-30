@@ -8,6 +8,7 @@ from peft import LoraConfig, get_peft_model  # noqa: E402
 
 from thinkguard.models import load  # noqa: E402
 from thinkguard.models.exits import exit_logits  # noqa: E402
+from thinkguard.train import TARGETS  # noqa: E402
 
 IDS = torch.tensor([[128000, 20451, 6220, 1000, 128009]])
 
@@ -33,6 +34,24 @@ def test_an_exit_matches_the_model_cut_at_that_depth(model):
         finally:
             model.config.num_hidden_layers = 2
     assert torch.allclose(exit_1, cut, atol=1e-6)
+
+
+def test_exits_are_the_same_with_the_lora_merged_and_unmerged(tiny_model):
+    """E's adapter can be merged into the base (#66): each exit's logits stay the same."""
+    lora = LoraConfig(r=4, target_modules=TARGETS, init_lora_weights=False)  # random B, so the LoRA changes logits
+    model = get_peft_model(load(tiny_model, device="cpu", dtype=torch.float32), lora)
+
+    def exits(m):
+        with torch.no_grad():
+            states = m(IDS, output_hidden_states=True).hidden_states
+            return [exit_logits(m, states, h) for h in (1, 2)]
+
+    with model.disable_adapter():
+        base = exits(model)
+    unmerged, merged = exits(model), exits(model.merge_and_unload())
+    for b, u, m in zip(base, unmerged, merged, strict=True):
+        assert not torch.allclose(b, u, atol=1e-2)  # the LoRA moves every exit, far beyond the tolerance below
+        assert torch.allclose(u, m, atol=1e-5)
 
 
 def test_an_exit_loss_trains_only_the_lora_below_it(tiny_model):
