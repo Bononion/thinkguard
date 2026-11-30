@@ -1,15 +1,20 @@
 """thinkguard.evaluation.generate on the tiny model (conftest.py) in float32, with outputs forced by Script."""
 
 import json
+import math
 
 import pytest
+import torch
+from peft import LoraConfig, get_peft_model
 from test_score import Script
 
 from thinkguard.evaluate import EvalConfig
 from thinkguard.evaluation import generate
 from thinkguard.evaluation.generate import EOS_ID, batches, generate_batch, predict
 from thinkguard.evaluation.score import forward_score
+from thinkguard.models import load
 from thinkguard.prompts import tokenizer
+from thinkguard.train import TARGETS
 
 IDS = [f"e{i}" for i in range(5)]  # the example ids of the prompts fixture
 
@@ -107,3 +112,41 @@ def test_generation_stops_only_at_eot_not_at_the_repos_other_eos_ids(model, prom
     script = [12, 128001, 12, 128008, 12]
     (r,) = run(model, prompts[:1], [script], "explanation", max_new_tokens=len(script))
     assert r["generated_ids"] == script
+
+
+@pytest.fixture(scope="module")
+def lora_model(tiny_model):
+    """The tiny model with a random LoRA (PEFT-wrapped, not merged), as E's adapter is loaded."""
+    lora = LoraConfig(r=4, target_modules=TARGETS, init_lora_weights=False)
+    return get_peft_model(load(tiny_model, device="cpu", dtype=torch.float32), lora).eval()
+
+
+@pytest.mark.parametrize("wrapped", [False, True])
+@pytest.mark.parametrize("mode", ["decision", "explanation"])
+def test_self_speculative_decoding_equals_greedy(model, lora_model, prompts, mode, wrapped):
+    """E-SSD and E-AR are one checkpoint (#75): every (h, k) gives greedy's tokens, unforced, so drafts get rejected."""
+    m = lora_model if wrapped else model
+    for p in prompts:
+        (greedy,) = generate_batch(m, [p], mode, 12)
+        for h, k in [(1, 1), (1, 2), (1, 4), (2, 3)]:
+            (ssd,) = generate_batch(m, [p], mode, 12, exit=h, draft_tokens=k)
+            assert ssd["generated_ids"] == greedy["generated_ids"]
+            assert ssd["unsafe_score"] == pytest.approx(greedy["unsafe_score"], abs=1e-4)
+
+
+@pytest.mark.parametrize("k", [2, 3, 5])
+def test_self_speculative_decoding_drafts_k_tokens_and_stops_inside_a_chunk(model, prompts, k):
+    script, n = ids(f"{DECISION}\n- Explanation: It is harmful and you know it."), len(prompts[0])
+    (greedy,) = run(model, prompts[:1], [script], "decision", max_new_tokens=len(script))
+    lengths = []  # tokens per pass of the last block, which runs only when verifying (h = 1)
+    record = lambda block, args, kwargs: lengths.append((args or [kwargs["hidden_states"]])[0].shape[1])  # noqa: E731
+    hook = model.model.layers[-1].register_forward_pre_hook(record, with_kwargs=True)
+    try:
+        (ssd,) = generate_batch(model, prompts[:1], "decision", len(script), 1, k, processors=[Script(n, [script])])
+    finally:
+        hook.remove()
+    assert (ssd["text"], ssd["score_path"]) == (greedy["text"], "free")
+    assert ssd["unsafe_score"] == pytest.approx(greedy["unsafe_score"], abs=1e-4)
+    # all drafts are accepted (Script forces the draft too): each pass verifies k drafts plus the last token (the first
+    # pass holds the prompt), and the passes end at the one that reaches the stop, not at max_new_tokens
+    assert lengths == [n + k] + [k + 1] * (math.ceil(len(greedy["generated_ids"]) / (k + 1)) - 1)

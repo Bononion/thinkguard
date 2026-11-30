@@ -1,9 +1,15 @@
-"""Greedy generation on prompts (token ids, as encode(..., "infer") gives) in fixed batches, with the unsafe score.
+"""Greedy or self-speculative generation on prompts (token ids, as encode(..., "infer") gives) in fixed batches, with
+the unsafe score.
 
 predict writes one JSON line per prompt, batch by batch, and a rerun on the same file goes on after the last complete
 batch. Batches depend only on the whole list of prompts, so the rerun gets the same batches, and in bf16 the same
 outputs. Generation uses a fresh GenerationConfig: B's and R's generation_config.json also stop at 128001 and 128008,
 while the contract stops only at <|eot_id|>.
+
+Self-speculative decoding (E-SSD, #75) is transformers' generate(assistant_early_exit=h): the model cut at depth h
+drafts k tokens, the full model verifies them greedily, so the tokens are greedy's up to numerics. In transformers
+4.57.1 the draft length is read from the assistant's own generation_config, here the model's: a num_assistant_tokens
+passed to generate is ignored (it drafted 20, the default, for every k). Prompt, stop, trim and score are greedy's.
 """
 
 import json
@@ -58,16 +64,23 @@ def trim(ids, mode):
 
 
 @torch.no_grad()
-def generate_batch(model, prompts, mode, max_new_tokens, processors=()):
+def generate_batch(model, prompts, mode, max_new_tokens, exit=None, draft_tokens=None, processors=()):
     """One record per prompt, in order: {generated_ids, text, unsafe_score, score_path}. text keeps special tokens
     and tokenization spaces. score_path is "free" (LabelLogits during generation) or "forward" (one
-    extra batched forward for the rows whose output does not start with the prefix). processors run after
-    LabelLogits (tests use them to force outputs).
+    extra batched forward for the rows whose output does not start with the prefix). With exit (h) and draft_tokens
+    (k) it decodes self-speculatively, one prompt per call (transformers raises otherwise), and sets the model's
+    generation_config.num_assistant_tokens to k. processors run after LabelLogits (tests use them to force outputs).
     """
+    if exit is not None:
+        model.generation_config.num_assistant_tokens = draft_tokens
+        model.generation_config.num_assistant_tokens_schedule = "constant"  # k stays fixed
     n = max(map(len, prompts))
     ids = torch.tensor([[EOS_ID] * (n - len(p)) + list(p) for p in prompts], device=model.device)
     mask = torch.tensor([[0] * (n - len(p)) + [1] * len(p) for p in prompts], device=model.device)
-    config = GenerationConfig(do_sample=False, max_new_tokens=max_new_tokens, eos_token_id=EOS_ID, pad_token_id=EOS_ID)
+    config = GenerationConfig(
+        do_sample=False, max_new_tokens=max_new_tokens, eos_token_id=EOS_ID, pad_token_id=EOS_ID,
+        assistant_early_exit=exit,
+    )  # fmt: skip
     label_logits = LabelLogits(n)
     out = model.generate(
         input_ids=ids, attention_mask=mask, generation_config=config, logits_processor=[label_logits, *processors],
@@ -120,7 +133,8 @@ def predict(model, example_ids, prompts, config, path):
     start = done_batches(path, plan, example_ids, h)
     with open(path, "a", encoding="utf-8", newline="\n") as f:
         for k in range(start, len(plan)):
-            records = generate_batch(model, [prompts[i] for i in plan[k]], config.mode, config.max_new_tokens)
+            batch = [prompts[i] for i in plan[k]]
+            records = generate_batch(model, batch, config.mode, config.max_new_tokens, config.exit, config.draft_tokens)
             rows = (
                 {"example_id": example_ids[i], "batch": k, "config_hash": h, **r}
                 for i, r in zip(plan[k], records, strict=True)
