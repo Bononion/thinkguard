@@ -16,11 +16,12 @@ two decoding modes. Optional C-FT = C + ordinary continued training.
 
 Implemented: `thinkguard.data`, `thinkguard.prompts` (the prompt contract: `serialize`, `encode`), the paper's
 BeaverTails scoring (`evaluation/paper.py`), config loading, the experiment registry and run manifests, model loading
-(`models`), and the evaluate command (`thinkguard.evaluate`: batched greedy generation and the unsafe score in
-`evaluation/generate.py`, `evaluation/score.py`), and `results/scores.csv` from stored predictions
+(`models`, early-exit logits in `models/exits.py`), and the evaluate command (`thinkguard.evaluate`: batched greedy
+generation, E-SSD's self-speculative decoding (transformers' `assistant_early_exit`, batch size 1) and the unsafe
+score in `evaluation/generate.py`, `evaluation/score.py`), and `results/scores.csv` from stored predictions
 (`thinkguard.report`, needs no torch), and training L and C (`thinkguard.train`: B + LoRA with Hugging Face's
-Trainer, rows and masks in `training/data.py`, validation scoring through the evaluate path). `decoding` is empty,
-waiting for P6+.
+Trainer, rows and masks in `training/data.py`, validation scoring through the evaluate path). `decoding` is empty:
+E-SSD needed no decoder of its own.
 
 ## Commands
 

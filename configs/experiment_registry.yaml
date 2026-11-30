@@ -25,3 +25,15 @@
   parent: null
   adapter: null
   decode: greedy
+- id: E-AR
+  role: "extension: quality"
+  base: llama-guard-3-8b
+  parent: C
+  adapter: null
+  decode: greedy
+- id: E-SSD
+  role: "extension: speed (the same checkpoint as E-AR)"
+  base: llama-guard-3-8b
+  parent: C
+  adapter: null
+  decode: self_speculative

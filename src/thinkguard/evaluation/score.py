@@ -33,7 +33,8 @@ def prefix_ids():
 class LabelLogits(LogitsProcessor):
     """Records each row's (UNSAFE, SAFE) logits at the generation step right after PREFIX's length, and changes
     nothing. It must come before any processor that changes the scores, so it sees the model's logits. logits stays
-    None if generation ends before that step.
+    None if generation ends before that step. Self-speculative decoding calls it at that length more than once (the
+    draft, verifying rejected drafts); the last call is always the full model's on the accepted tokens, so it is kept.
     """
 
     def __init__(self, prompt_len):
