@@ -90,12 +90,23 @@ GOOD = {"condition": "R", "split": "smoke", "mode": "decision", "max_new_tokens"
 @pytest.mark.parametrize(
     "field, value, match",
     [("condition", "X", "condition 'X'"), ("split", "nope", "split 'nope'"), ("mode", "fast", "mode 'fast'"),
-     ("max_new_tokens", 0, "must be positive"), ("batch_size", -1, "must be positive")],
+     ("max_new_tokens", 0, "must be positive"), ("batch_size", -1, "must be positive"),
+     ("exit", 8, "R decodes greedily"), ("draft_tokens", 4, "R decodes greedily")],
 )  # fmt: skip
 def test_config_rejects_bad_values(field, value, match):
     EvalConfig(**GOOD)
     with pytest.raises(ValueError, match=match):
         EvalConfig(**GOOD | {field: value})
+
+
+SSD = GOOD | {"condition": "E-SSD", "batch_size": 1, "exit": 8, "draft_tokens": 4}
+
+
+@pytest.mark.parametrize("field, value", [("exit", None), ("draft_tokens", None), ("exit", 0), ("batch_size", 2)])
+def test_a_self_speculative_config_needs_exit_draft_tokens_and_batch_size_1(field, value):
+    EvalConfig(**SSD)
+    with pytest.raises(ValueError, match="E-SSD decodes self-speculatively"):
+        EvalConfig(**SSD | {field: value})
 
 
 @pytest.mark.parametrize("split", TEST_SETS)

@@ -12,11 +12,12 @@ def entry(id, **fields):
     return {"id": id, "role": "r", "base": "m", "parent": None, "adapter": None, "decode": "greedy"} | fields
 
 
-def test_committed_registry_has_the_reproduction_conditions():
+def test_committed_registry_has_the_protocols_conditions():
     entries = load()
-    assert list(entries) == ["B", "L", "C", "R"]
+    assert list(entries) == ["B", "L", "C", "R", "E-AR", "E-SSD"]
     assert entries["L"].parent == entries["C"].parent == "B"
-    assert {e.decode for e in entries.values()} == {"greedy"}
+    assert entries["E-AR"].parent == entries["E-SSD"].parent == "C"
+    assert [e.id for e in entries.values() if e.decode != "greedy"] == ["E-SSD"]
 
 
 @pytest.mark.parametrize(

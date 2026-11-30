@@ -30,13 +30,25 @@ class EvalConfig:
     mode: str
     max_new_tokens: int
     batch_size: int
+    exit: int | None = None  # E-SSD's exit h (protocol.md, Conditions): only for a self_speculative condition
+    draft_tokens: int | None = None  # and its draft length k
 
     def __post_init__(self):
         """Raises ValueError for a condition not in the registry, a split without a manifest, a mode not in MODES,
-        or a max_new_tokens or batch_size that is not positive.
+        or a max_new_tokens or batch_size that is not positive. A condition whose registry decode is
+        self_speculative needs a positive exit and draft_tokens and batch_size 1 (transformers' assisted generation
+        runs one prompt at a time); any other condition must leave exit and draft_tokens unset.
         """
-        if self.condition not in registry.load():
+        entries = registry.load()
+        if self.condition not in entries:
             raise ValueError(f"condition {self.condition!r} is not in {registry.REGISTRY}")
+        hk = (self.exit, self.draft_tokens)
+        if entries[self.condition].decode == "self_speculative":
+            if None in hk or min(hk) < 1 or self.batch_size != 1:
+                raise ValueError(f"{self.condition} decodes self-speculatively: it needs exit, draft_tokens >= 1 and "
+                                 "batch_size 1")  # fmt: skip
+        elif hk != (None, None):
+            raise ValueError(f"{self.condition} decodes greedily: exit and draft_tokens are for self_speculative only")
         if not (MANIFESTS / f"{self.split}.json").is_file():
             raise ValueError(f"split {self.split!r} has no manifest in {MANIFESTS}")
         if self.mode not in MODES:
