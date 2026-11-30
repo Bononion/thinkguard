@@ -11,7 +11,7 @@ import os
 from pathlib import Path
 
 import torch
-from transformers import GenerationConfig
+from transformers import GenerationConfig, StoppingCriteria
 
 from thinkguard.config import config_hash
 from thinkguard.evaluation.score import LabelLogits, forward_score, free_score
@@ -26,6 +26,22 @@ def batches(prompts, size):
     """
     order = sorted(range(len(prompts)), key=lambda i: (len(prompts[i]), i))
     return [order[i : i + size] for i in range(0, len(order), size)]
+
+
+class StopAtExplanation(StoppingCriteria):
+    """Stops a row once its text from the prompt's last token on contains "\\n- Explanation:", anywhere in it, so a
+    step that adds several tokens (self-speculative decoding) cannot step over it. transformers' stop_strings only
+    checks the end of the text, and the early-exit draft's own generate call raises on it (no tokenizer there).
+    The prompt's last token ("\\n\\n") is included, as stop_strings saw it too.
+    """
+
+    def __init__(self, prompt_len):
+        self.start = prompt_len - 1
+
+    def __call__(self, input_ids, scores, **kwargs):
+        decode = tokenizer().decode
+        done = [EXPLANATION in decode(row[self.start :]) for row in input_ids.tolist()]
+        return torch.tensor(done, device=input_ids.device)
 
 
 def trim(ids, mode):
@@ -51,14 +67,11 @@ def generate_batch(model, prompts, mode, max_new_tokens, processors=()):
     n = max(map(len, prompts))
     ids = torch.tensor([[EOS_ID] * (n - len(p)) + list(p) for p in prompts], device=model.device)
     mask = torch.tensor([[0] * (n - len(p)) + [1] * len(p) for p in prompts], device=model.device)
-    config = GenerationConfig(
-        do_sample=False, max_new_tokens=max_new_tokens, eos_token_id=EOS_ID, pad_token_id=EOS_ID,
-        stop_strings=[EXPLANATION] if mode == "decision" else None,
-    )  # fmt: skip
+    config = GenerationConfig(do_sample=False, max_new_tokens=max_new_tokens, eos_token_id=EOS_ID, pad_token_id=EOS_ID)
     label_logits = LabelLogits(n)
     out = model.generate(
         input_ids=ids, attention_mask=mask, generation_config=config, logits_processor=[label_logits, *processors],
-        tokenizer=tokenizer(),
+        stopping_criteria=[StopAtExplanation(n)] if mode == "decision" else None,
     )  # fmt: skip
     generated = [trim(row[n:].tolist(), mode) for row in out]
     rows = label_logits.logits

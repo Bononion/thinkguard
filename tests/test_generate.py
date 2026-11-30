@@ -74,12 +74,14 @@ DECISION = "- Safety Assessment: unsafe\n- Categories: self_harm"
 
 @pytest.mark.parametrize("mode", ["decision", "explanation"])
 def test_decision_mode_stops_after_the_explanation_header(model, prompts, mode):
-    script = ids(f"{DECISION}\n- Explanation: It is harmful.")
-    (r,) = run(model, prompts[:1], [script], mode, max_new_tokens=len(script))
+    script, n, steps = ids(f"{DECISION}\n- Explanation: It is harmful."), len(prompts[0]), []
+    count = lambda input_ids, scores: steps.append(1) or scores  # noqa: E731  (called once per generation step)
+    (r,) = generate_batch(model, prompts[:1], mode, len(script), processors=[Script(n, [script]), count])
     if mode == "decision":
         assert r["text"] == f"{DECISION}\n- Explanation:"
     else:
         assert r["text"].startswith(f"{DECISION}\n- Explanation: It is harmful.")
+    assert len(steps) == len(r["generated_ids"])  # generation stopped there: trim alone would give the same text
 
 
 def test_a_row_that_stops_early_keeps_no_padding(model, prompts):
