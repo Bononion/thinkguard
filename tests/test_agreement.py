@@ -8,7 +8,8 @@ torch = pytest.importorskip("torch")
 
 from test_prompts import example  # noqa: E402
 
-from thinkguard.evaluation.agreement import SEGMENTS, agreement, drafting  # noqa: E402
+from thinkguard.evaluation.agreement import SEGMENTS, agreement, drafting, output_matches  # noqa: E402
+from thinkguard.evaluation.generate import generate_batch  # noqa: E402
 from thinkguard.models.exits import exit_logits  # noqa: E402
 from thinkguard.prompts import encode  # noqa: E402
 
@@ -43,3 +44,16 @@ def test_agreement_matches_a_direct_count(model):
 def test_drafting_counts_rounds_as_assisted_generation(matches, k, expected):
     accepted, drafted, rounds = drafting(matches, k)
     assert (accepted, drafted, rounds) == expected and accepted + rounds == len(matches)  # every token is emitted once
+
+
+def test_output_matches_on_greedy_outputs(model, prompts):
+    """The last exit drafts the greedy output itself; exit 1 matches a direct count, with or without padding."""
+    outputs = [r["generated_ids"] for r in generate_batch(model, prompts, "explanation", max_new_tokens=8)]
+    found = output_matches(model, prompts, outputs, [1, 2], batch_size=5)
+    assert found[2] == [[True] * len(o) for o in outputs]
+    assert output_matches(model, prompts, outputs, [1, 2], batch_size=1) == found
+    p, o = prompts[1], outputs[1]
+    with torch.no_grad():
+        states = model(torch.tensor([p + o]), output_hidden_states=True).hidden_states
+        top = exit_logits(model, states, 1)[0, len(p) - 1 : -1].argmax(-1)
+    assert found[1][1] == (top == torch.tensor(o)).tolist()

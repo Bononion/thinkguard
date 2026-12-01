@@ -56,3 +56,26 @@ def drafting(matches, k):
         a -= a == n - p
         accepted, drafted, rounds, p = accepted + a, drafted + d, rounds + 1, p + a + 1
     return accepted, drafted, rounds
+
+
+def output_matches(model, prompts, outputs, exits, batch_size=8):
+    """{exit: [matches per output]}, drafting's input: matches[i] is whether exit h's top-1 token, fed the prompt and
+    the output before token i, is output token i. outputs are the model's own greedy outputs (predict's generated_ids);
+    in bf16 a batch's padding can flip a near-tie, as between generation and verification.
+    """
+    found = {h: [] for h in exits}
+    for i in range(0, len(prompts), batch_size):
+        pairs = list(zip(prompts[i : i + batch_size], outputs[i : i + batch_size], strict=True))
+        batch = collate([{"input_ids": [*p, *o], "labels": [*p, *o]} for p, o in pairs])
+        positions = torch.zeros_like(batch["input_ids"], dtype=torch.bool)
+        for row, (p, o) in enumerate(pairs):
+            positions[row, len(p) - 1 : len(p) + len(o) - 1] = True  # position t predicts token t + 1
+        positions = positions.to(model.device)
+        targets = torch.tensor([t for _, o in pairs for t in o], device=model.device)  # row-major, as positions
+        with torch.no_grad():
+            inputs = {k: batch[k].to(model.device) for k in ("input_ids", "attention_mask")}
+            states = model(**inputs, output_hidden_states=True, logits_to_keep=1).hidden_states
+            for h in exits:
+                same = exit_logits(model, states, h, positions).argmax(-1) == targets
+                found[h] += [m.tolist() for m in same.split([len(o) for _, o in pairs])]
+    return found
