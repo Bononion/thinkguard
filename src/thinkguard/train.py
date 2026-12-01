@@ -50,13 +50,26 @@ class GuardTrainer(Trainer):
         self.eval_examples, self.eval_config = list(eval_examples), eval_config
         self.eval_prompts = [encode(e, "infer").input_ids for e in self.eval_examples]
         self.exit_weights = exit_weights or {}
+        self.loss_parts, self.parts_since = {}, 0  # early-exit loss parts summed since the last log, from that step
 
     def compute_loss(self, model, inputs, return_outputs=False, num_items_in_batch=None):
         """Hugging Face's loss (L and C), or with exit_weights the early-exit loss (E, training.early_exit)."""
         if not self.exit_weights:
             return super().compute_loss(model, inputs, return_outputs, num_items_in_batch)
-        loss = early_exit_loss(model, inputs, self.exit_weights, num_items_in_batch)
+        loss, parts = early_exit_loss(model, inputs, self.exit_weights, num_items_in_batch)
+        if not self.loss_parts:
+            self.parts_since = self.state.global_step
+        for k, v in parts.items():
+            self.loss_parts[k] = self.loss_parts.get(k, 0) + v
         return (loss, None) if return_outputs else loss
+
+    def log(self, logs, *args, **kwargs):
+        """Adds each early-exit loss part to a training log, averaged per optimizer step as Hugging Face's loss."""
+        if "loss" in logs and self.loss_parts:
+            steps = self.state.global_step - self.parts_since
+            logs |= {k: round(float(v) / steps, 4) for k, v in self.loss_parts.items()}
+            self.loss_parts = {}
+        super().log(logs, *args, **kwargs)
 
     def evaluate(self, *args, **kwargs):
         """{eval_unsafe_f1, eval_coverage} of the model now, logged; predictions in validation/step-<n>.jsonl."""
