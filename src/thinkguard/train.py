@@ -1,4 +1,5 @@
-"""Train L or C (protocol.md, Training): B plus a LoRA adapter, with Hugging Face's Trainer.
+"""Train L or C (protocol.md, Training): B plus a new LoRA adapter, with Hugging Face's Trainer; or E (protocol.md,
+Extension): C's adapter continued with the early-exit loss, from a config whose parent is C.
 
 Run from the repo root: python -m thinkguard.train --config configs/train/critique.yaml [--resume $THINKGUARD_RUNS/<id>]
 Writes $THINKGUARD_RUNS/<id>/: manifest.json, trainable_params.json, checkpoint-<step>/ at every scored step (the
@@ -30,6 +31,7 @@ from thinkguard.evaluation.metrics import safety_metrics
 from thinkguard.evaluation.parse import parse
 from thinkguard.models import load_condition
 from thinkguard.prompts import encode
+from thinkguard.registry import hub
 from thinkguard.training.config import MODES, TrainConfig
 from thinkguard.training.data import collate, rows
 from thinkguard.training.early_exit import early_exit_loss
@@ -136,16 +138,18 @@ def make_trainer(model, config, train_rows, output_dir, eval_examples=(), **over
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="Train L or C.")
+    parser = argparse.ArgumentParser(description="Train L, C or E.")
     parser.add_argument("--config", required=True)
     parser.add_argument("--resume", type=Path, help="the run directory of an interrupted run")
     args = parser.parse_args(argv)
     config = load(args.config, TrainConfig)
     train_rows = rows(load_split(config.train_split), config.mode, config.max_length)
     splits = (config.train_split, config.eval_split)
-    with runs.start_run("train", config, splits=splits, parent="B", run_dir=args.resume) as run_dir:
+    entry = registry.load()[config.parent]
+    parent = config.parent if entry.adapter is None else "{}:{}@{}".format(config.parent, *hub(entry.adapter))
+    with runs.start_run("train", config, splits=splits, parent=parent, run_dir=args.resume) as run_dir:
         print(run_dir, flush=True)  # the id for --resume
-        model = add_lora(load_condition(registry.load()["B"]), config.seed)
+        model = load_condition(entry, trainable=True) if entry.adapter else add_lora(load_condition(entry), config.seed)
         report = trainable_params(model)
         (run_dir / "trainable_params.json").write_text(json.dumps(report, indent=1) + "\n", encoding="utf-8")
         trainer = make_trainer(model, config, train_rows, run_dir, load_split(config.eval_split))
