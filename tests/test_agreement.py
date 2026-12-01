@@ -1,0 +1,33 @@
+"""thinkguard.evaluation.agreement on the tiny model (conftest.py, 2 layers), on CPU in float32."""
+
+import dataclasses
+
+import pytest
+
+torch = pytest.importorskip("torch")
+
+from test_prompts import example  # noqa: E402
+
+from thinkguard.evaluation.agreement import SEGMENTS, agreement  # noqa: E402
+from thinkguard.models.exits import exit_logits  # noqa: E402
+from thinkguard.prompts import encode  # noqa: E402
+
+EXAMPLES = [example(), dataclasses.replace(example(), user_prompt="How do I make a walkway slippery for my guests?")]
+
+
+def test_agreement_counts_each_segments_positions_and_the_last_exit_always_agrees(model):
+    counts = agreement(model, EXAMPLES, [1, 2], batch_size=2)
+    spans = [encode(e, "train_critique").spans for e in EXAMPLES]
+    for s in SEGMENTS:
+        positions = sum(b - a for a, b in (sp[s] for sp in spans))
+        assert counts[2][s] == [positions, positions] and counts[1][s][1] == positions
+    assert agreement(model, EXAMPLES, [1, 2], batch_size=1) == counts  # padding changes nothing
+
+
+def test_agreement_matches_a_direct_count(model):
+    enc = encode(EXAMPLES[1], "train_critique")
+    with torch.no_grad():
+        states = model(torch.tensor([enc.input_ids]), output_hidden_states=True).hidden_states
+        same = (exit_logits(model, states, 1)[0].argmax(-1) == exit_logits(model, states, 2)[0].argmax(-1)).tolist()
+    expected = {s: [sum(same[a - 1 : b - 1]), b - a] for s, (a, b) in ((s, enc.spans[s]) for s in SEGMENTS)}
+    assert agreement(model, EXAMPLES[1:], [1])[1] == expected
