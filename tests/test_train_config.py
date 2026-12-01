@@ -28,3 +28,11 @@ def test_train_config_rejects(change, match):
     good = dataclasses.asdict(load(TRAIN / "critique.yaml", TrainConfig))
     with pytest.raises(ValueError, match=match):
         TrainConfig(**good | change)
+
+
+@pytest.mark.parametrize("name, weight", [("w1", 1.0), ("w024", 0.24)])
+def test_the_e_pilots_are_cs_pilot_from_c_with_exit_16(name, weight):
+    c = dataclasses.asdict(load(TRAIN / "pilot_critique.yaml", TrainConfig))
+    e = dataclasses.asdict(load(TRAIN / f"pilot_e_exit16_{name}.yaml", TrainConfig))
+    assert {k for k in c if c[k] != e[k]} == {"parent", "exit_weights"}
+    assert (e["parent"], e["exit_weights"]) == ("C", {16: weight})

@@ -169,9 +169,14 @@ rows), never a test set.
 - Checkpoint: as for L and C (Checkpoint selection), from E-AR's decision-only generation.
 - Quality tolerance: E-AR's validation `unsafe_f1` may be at most 1.0 point below C's best validation `unsafe_f1`.
   If no E checkpoint is within it, E is reported as outside the tolerance, not replaced.
-- Exits, exit-loss weights and duration (#71): of 2-4 pilot configs, the one with the highest exit agreement (#70)
-  among those within the quality tolerance.
-- Exit `h` and draft length `k` (#83, #84), from a grid fixed in a config before screening, on validation only:
+- Exit: one, `h` = 16 of B's 32 layers (half depth), the only exit trained and drafted from (fixed 2026-12-01).
+- Exit-loss weight (#71): of the two pilot configs `configs/train/pilot_e_exit16_w1.yaml` (`{16: 1.0}`) and
+  `pilot_e_exit16_w024.yaml` (`{16: 0.24}`, LayerSkip's weight for this layer at `e_scale` 1, its Section 4.1.2),
+  each 1 epoch from C on the pilot rows, the one with the highest exit agreement among those within the quality
+  tolerance; a tie goes to the lighter weight. Exit agreement: exit 16's teacher-forced top-1 agreement with the full
+  model over all supervised validation positions (`report exits`, column `all`, #70).
+- Duration (#72): the chosen weight, 1 epoch from C on the train split, scored as L and C.
+- Draft length `k` (#84), from {2, 4} with `h` = 16, on validation only:
   keep the pairs whose E-SSD token IDs equal E-AR's on every row, or whose every mismatch is a traced near-tie (#80);
   then those that fit in GPU memory; then pick the lowest median end-to-end latency per request. If none is faster
   than E-AR, the fastest is kept and reported as no gain.
@@ -261,6 +266,9 @@ all of them ran B out of memory on an L4. The score is the same function of the 
   quality. Layer dropout is added only if the draft acceptance measured in #70 is too low.
 - E-SSD drafts with transformers' built-in early exit, which recomputes the first `h` layers when verifying instead
   of reusing them as LayerSkip's own decoder does (#37). The measured speedup is a lower bound of LayerSkip's.
+- For the time budget (2026-12-01): E trains and drafts from one exit fixed before any diagnostics (16), not exits
+  chosen by the pilot; the pilot compares two weights only; the exit screen (#83) is merged into #84; C-FT (#74) is
+  cut, so a change from C to E is not separated from the effect of training longer.
 
 ## Training data filtering
 

@@ -1,0 +1,14 @@
+# E pilot (#71): C's adapter plus the early-exit loss at exit 16, weight 1.0 (a strong exit loss).
+# 1 epoch on the pilot rows, scored once on validation (protocol.md, Selection rules, Extension).
+mode: train_critique
+train_split: pilot
+eval_split: validation
+max_length: 2048  # protocol.md, Other choices
+lr: 2.0e-4  # protocol.md, Training
+epochs: 1
+evals_per_epoch: 1  # the pilot's one score: E-AR's validation F1 for the quality tolerance
+microbatch: 8
+grad_accum: 4
+seed: 0
+parent: C
+exit_weights: {16: 1.0}
