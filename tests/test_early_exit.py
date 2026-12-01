@@ -42,3 +42,28 @@ def test_the_trainer_uses_the_early_exit_loss_only_with_exit_weights(lora, tmp_p
     with torch.no_grad():
         assert torch.allclose(trainer.compute_loss(lora, batch), early_exit_loss(lora, batch, {1: 3.0}))
         assert torch.equal(plain.compute_loss(lora, batch), lora(**batch).loss)
+
+
+def test_e_trains_from_a_saved_adapter_and_its_saved_adapter_keeps_every_exit(tiny_model, tmp_path):
+    """E's path (#69): C's saved adapter loaded trainable, 2 steps of the early-exit loss, saved and reloaded. Only
+    LoRA weights change, C's file is untouched, and the reload gives the same logits at every exit.
+    """
+    torch.manual_seed(1)
+    lora = LoraConfig(r=4, target_modules=["q_proj", "v_proj"], init_lora_weights=False)
+    get_peft_model(load(tiny_model, device="cpu", dtype=torch.float32), lora).save_pretrained(tmp_path / "C")
+    c_file = (tmp_path / "C/adapter_model.safetensors").read_bytes()
+    model = load(tiny_model, adapter=tmp_path / "C", device="cpu", dtype=torch.float32, trainable=True)
+    before = {n: p.detach().clone() for n, p in model.named_parameters()}
+    config = dataclasses.replace(CONFIG, exit_weights={1: 1.0})
+    make_trainer(model, config, synthetic_rows(), tmp_path / "run", **CPU, max_steps=2).train()
+    changed = {n for n, p in model.named_parameters() if not torch.equal(p, before[n])}
+    assert changed and all("lora_" in n for n in changed)
+    assert (tmp_path / "C/adapter_model.safetensors").read_bytes() == c_file
+
+    model.eval().save_pretrained(tmp_path / "E")
+    reloaded = load(tiny_model, adapter=tmp_path / "E", device="cpu", dtype=torch.float32)
+    ids = collate(synthetic_rows())["input_ids"]
+    with torch.no_grad():
+        trained, loaded = (m(ids, output_hidden_states=True).hidden_states for m in (model, reloaded))
+        for h in (1, 2):
+            assert torch.equal(exit_logits(model, trained, h), exit_logits(reloaded, loaded, h))
