@@ -38,6 +38,7 @@ def test_an_exit_matches_the_model_cut_at_that_depth(model):
 
 def test_exits_are_the_same_with_the_lora_merged_and_unmerged(tiny_model):
     """E's adapter can be merged into the base (#66): each exit's logits stay the same."""
+    torch.manual_seed(0)  # the LoRA's weights must not depend on which tests ran before
     lora = LoraConfig(r=4, target_modules=TARGETS, init_lora_weights=False)  # random B, so the LoRA changes logits
     model = get_peft_model(load(tiny_model, device="cpu", dtype=torch.float32), lora)
 
@@ -51,7 +52,7 @@ def test_exits_are_the_same_with_the_lora_merged_and_unmerged(tiny_model):
     unmerged, merged = exits(model), exits(model.merge_and_unload())
     for b, u, m in zip(base, unmerged, merged, strict=True):
         assert not torch.allclose(b, u, atol=1e-2)  # the LoRA moves every exit, far beyond the tolerance below
-        assert torch.allclose(u, m, atol=1e-5)
+        assert torch.allclose(u, m, atol=1e-4)  # float32 rounding of the merge: up to ~2e-5 on logits of ~10
 
 
 def test_an_exit_loss_trains_only_the_lora_below_it(tiny_model):

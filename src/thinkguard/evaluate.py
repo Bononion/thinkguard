@@ -8,14 +8,14 @@ Every check runs before the model loads.
 
 import argparse
 import subprocess
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from pathlib import Path
 
 from thinkguard import registry, runs
 from thinkguard.config import load
 from thinkguard.data.manifest import MANIFESTS, load_split
 from thinkguard.evaluation.generate import predict
-from thinkguard.models import load_condition
+from thinkguard.models import checkpoint, load_condition
 from thinkguard.paths import ROOT
 from thinkguard.prompts import encode
 
@@ -85,16 +85,15 @@ def main(argv=None):
     config = load(args.config, EvalConfig)
     if args.adapter and config.split.startswith("test_"):  # a test split runs only registered, frozen checkpoints
         raise ValueError(f"{config.split}: --adapter is not allowed on a test split")
-    adapter = args.adapter and str(args.adapter.resolve())
-    entry = registry.load()[config.condition]
-    if entry.parent is not None and not (adapter or entry.adapter):  # else it would score the parent as this entry
-        raise ValueError(f"{config.condition} has no adapter in the registry: pass --adapter <checkpoint dir>")
+    entry = checkpoint(config.condition, args.adapter)
     check_firewall(args.config, config.split)
     examples = load_split(config.split)
     prompts = [encode(e, "infer").input_ids for e in examples]
-    with runs.start_run("eval", config, splits=(config.split,), parent=adapter, run_dir=args.resume) as run_dir:
+    with runs.start_run(
+        "eval", config, splits=(config.split,), parent=args.adapter and entry.adapter, run_dir=args.resume
+    ) as run_dir:
         print(run_dir, flush=True)  # the id for --resume and report scores
-        model = load_condition(replace(entry, adapter=adapter) if adapter else entry)
+        model = load_condition(entry)
         predict(model, [e.example_id for e in examples], prompts, config, run_dir / "predictions.jsonl")
 
 

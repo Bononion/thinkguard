@@ -1,4 +1,5 @@
-"""Train L or C (protocol.md, Training): B plus a LoRA adapter, with Hugging Face's Trainer.
+"""Train L or C (protocol.md, Training): B plus a new LoRA adapter, with Hugging Face's Trainer; or E (protocol.md,
+Extension): C's adapter continued with the early-exit loss, from a config whose parent is C.
 
 Run from the repo root: python -m thinkguard.train --config configs/train/critique.yaml [--resume $THINKGUARD_RUNS/<id>]
 Writes $THINKGUARD_RUNS/<id>/: manifest.json, trainable_params.json, checkpoint-<step>/ at every scored step (the
@@ -30,8 +31,10 @@ from thinkguard.evaluation.metrics import safety_metrics
 from thinkguard.evaluation.parse import parse
 from thinkguard.models import load_condition
 from thinkguard.prompts import encode
+from thinkguard.registry import hub
 from thinkguard.training.config import MODES, TrainConfig
 from thinkguard.training.data import collate, rows
+from thinkguard.training.early_exit import early_exit_loss
 
 TARGETS = ["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"]
 LORA = LoraConfig(r=16, lora_alpha=32, lora_dropout=0.05, target_modules=TARGETS, task_type="CAUSAL_LM")
@@ -42,10 +45,31 @@ class GuardTrainer(Trainer):
     evaluation.generate.predict, the evaluate command's path, parsed and scored by safety_metrics.
     """
 
-    def __init__(self, *args, eval_examples=(), eval_config=None, **kwargs):
+    def __init__(self, *args, eval_examples=(), eval_config=None, exit_weights=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.eval_examples, self.eval_config = list(eval_examples), eval_config
         self.eval_prompts = [encode(e, "infer").input_ids for e in self.eval_examples]
+        self.exit_weights = exit_weights or {}
+        self.loss_parts, self.parts_since = {}, 0  # early-exit loss parts summed since the last log, from that step
+
+    def compute_loss(self, model, inputs, return_outputs=False, num_items_in_batch=None):
+        """Hugging Face's loss (L and C), or with exit_weights the early-exit loss (E, training.early_exit)."""
+        if not self.exit_weights:
+            return super().compute_loss(model, inputs, return_outputs, num_items_in_batch)
+        loss, parts = early_exit_loss(model, inputs, self.exit_weights, num_items_in_batch)
+        if not self.loss_parts:
+            self.parts_since = self.state.global_step
+        for k, v in parts.items():
+            self.loss_parts[k] = self.loss_parts.get(k, 0) + v
+        return (loss, None) if return_outputs else loss
+
+    def log(self, logs, *args, **kwargs):
+        """Adds each early-exit loss part to a training log, averaged per optimizer step as Hugging Face's loss."""
+        if "loss" in logs and self.loss_parts:
+            steps = self.state.global_step - self.parts_since
+            logs |= {k: round(float(v) / steps, 4) for k, v in self.loss_parts.items()}
+            self.loss_parts = {}
+        super().log(logs, *args, **kwargs)
 
     def evaluate(self, *args, **kwargs):
         """{eval_unsafe_f1, eval_coverage} of the model now, logged; predictions in validation/step-<n>.jsonl."""
@@ -121,21 +145,24 @@ def make_trainer(model, config, train_rows, output_dir, eval_examples=(), **over
     return GuardTrainer(
         model=model, args=TrainingArguments(**args | overrides), train_dataset=Dataset.from_list(train_rows),
         data_collator=collate, callbacks=callbacks, eval_examples=eval_examples, eval_config=eval_config,
+        exit_weights=config.exit_weights,
         eval_dataset=list(eval_examples) or None,  # HF wants one with eval_strategy; evaluate() reads eval_examples
     )  # fmt: skip
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="Train L or C.")
+    parser = argparse.ArgumentParser(description="Train L, C or E.")
     parser.add_argument("--config", required=True)
     parser.add_argument("--resume", type=Path, help="the run directory of an interrupted run")
     args = parser.parse_args(argv)
     config = load(args.config, TrainConfig)
     train_rows = rows(load_split(config.train_split), config.mode, config.max_length)
     splits = (config.train_split, config.eval_split)
-    with runs.start_run("train", config, splits=splits, parent="B", run_dir=args.resume) as run_dir:
+    entry = registry.load()[config.parent]
+    parent = config.parent if entry.adapter is None else "{}:{}@{}".format(config.parent, *hub(entry.adapter))
+    with runs.start_run("train", config, splits=splits, parent=parent, run_dir=args.resume) as run_dir:
         print(run_dir, flush=True)  # the id for --resume
-        model = add_lora(load_condition(registry.load()["B"]), config.seed)
+        model = load_condition(entry, trainable=True) if entry.adapter else add_lora(load_condition(entry), config.seed)
         report = trainable_params(model)
         (run_dir / "trainable_params.json").write_text(json.dumps(report, indent=1) + "\n", encoding="utf-8")
         trainer = make_trainer(model, config, train_rows, run_dir, load_split(config.eval_split))

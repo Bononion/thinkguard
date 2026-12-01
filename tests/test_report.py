@@ -187,3 +187,20 @@ def test_gate_raises_without_a_gated_benchmark():
     ours = {b: m for b, m in OURS.items() if b != "wildguardtest"}
     with pytest.raises(ValueError, match="wildguardtest"):
         report.gate(scores_rows(ours), PAPER_TARGETS)
+
+
+def test_exits_writes_a_table_per_checkpoint_and_exit(tmp_path, monkeypatch):
+    monkeypatch.setattr(report, "RUNS", tmp_path)
+    monkeypatch.setattr(report, "REPORTS", tmp_path)
+    result = {"8": {"agreement": {"decision": [3, 4], "explanation": [1, 4], "eos": [0, 0]},
+                    "drafting": {"2": [6, 8, 4], "4": [6, 12, 4]}}}  # fmt: skip
+    for run_id, adapter in (("c", None), ("e", "/ckpt/run/checkpoint-120")):
+        (tmp_path / run_id).mkdir()
+        manifest = {"run_id": run_id, "config": {"condition": "C" if adapter is None else "E-AR", "adapter": adapter}}
+        (tmp_path / run_id / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+        (tmp_path / run_id / "exit_diagnostics.json").write_text(json.dumps(result), encoding="utf-8")
+    report.main(["exits", "--runs", "c", "e"])
+    lines = (tmp_path / "exit_diagnostics.md").read_text(encoding="utf-8").splitlines()
+    assert "| C | 8 | 75.0 | 25.0 | - | 50.0 |" in lines
+    assert "| E-AR (checkpoint-120) | 8 | 75.0 | 2.50 | 50.0 | 2.50 |" in lines  # (6 + 4) / 4 tokens per step
+    assert "| E-AR (checkpoint-120) | e |" in lines

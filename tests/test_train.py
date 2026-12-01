@@ -51,17 +51,20 @@ def test_l_and_c_start_from_the_same_lora_weights(tiny_model):
     assert all(torch.equal(first[n], second[n]) for n in first if "lora_A" in n)
 
 
+@pytest.mark.parametrize("exit_weights", [{}, {1: 1.0}])  # C's loss, E's early-exit loss
 @pytest.mark.parametrize("microbatch, grad_accum", [(1, 4), (2, 2)])
-def test_one_step_is_the_same_however_rows_are_split_into_microbatches(tiny_model, tmp_path, microbatch, grad_accum):
+def test_one_step_is_the_same_however_rows_are_split_into_microbatches(
+    tiny_model, tmp_path, microbatch, grad_accum, exit_weights
+):
     """One SGD step (lr 1, so the update is the gradient) over the same 4 rows, as one padded microbatch of 4 or as
-    microbatches with gradient accumulation, changes the LoRA weights by the same amount.
+    microbatches with gradient accumulation, changes the LoRA weights by the same amount, with or without exits.
     """
     step = {**CPU, "optim": "sgd", "learning_rate": 1.0, "warmup_ratio": 0.0, "lr_scheduler_type": "constant",
             "max_steps": 1, "group_by_length": False}  # fmt: skip
 
     def train(mb, accum, out):
         model = lora_model(tiny_model)
-        config = dataclasses.replace(CONFIG, microbatch=mb, grad_accum=accum)
+        config = dataclasses.replace(CONFIG, microbatch=mb, grad_accum=accum, exit_weights=exit_weights)
         make_trainer(model, config, synthetic_rows(), out, **step).train()
         return {n: p.detach().clone() for n, p in model.named_parameters() if "lora_" in n}
 

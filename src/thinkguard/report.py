@@ -5,12 +5,14 @@ Reads $THINKGUARD_RUNS/<id>/manifest.json and predictions.jsonl, and the split's
 results/scores.csv: one row per run and metric, with the run's id and config hash, and results/paired_diffs.csv: C - L,
 L - B and C - B per test set with bootstrap CIs (protocol.md, Paired differences). Human-readable tables are built
 from them: python -m thinkguard.report gate writes results/gate.md (#13) from scores.csv and results/paper_targets.csv.
+python -m thinkguard.report exits --runs <id> [<id> ...] writes reports/exit_diagnostics.md from diagnose runs (#70).
 """
 
 import argparse
 import csv
 import json
 from collections import Counter
+from pathlib import Path
 
 from thinkguard.data.manifest import load_split
 from thinkguard.evaluation.bootstrap import RESAMPLES, SEED, paired_diff
@@ -21,6 +23,7 @@ from thinkguard.paths import ROOT
 from thinkguard.runs import RUNS
 
 RESULTS = ROOT / "results"
+REPORTS = ROOT / "reports"
 CATEGORY_SPLIT = "test_beavertails_30k_test"  # protocol.md, Categories (BeaverTails test only)
 META = ("run_id", "config_hash", "condition", "split", "mode")
 GATED = ("beavertails_30k_test", "toxicchat_0124_test", "wildguardtest")  # protocol.md, Harness gate
@@ -181,13 +184,53 @@ def gate(scores, targets):
     ])  # fmt: skip
 
 
+def pct(a, n):
+    return f"{100 * a / n:.1f}" if n else "-"
+
+
+def exit_tables(runs):
+    """reports/exit_diagnostics.md from diagnose runs [(manifest, exit_diagnostics.json)], in order: per checkpoint and
+    exit, agreement % per segment and over all, and per draft length k the acceptance % (accepted / drafted) and the
+    tokens per full-model step ((accepted + rounds) / rounds). Diagnostics, not speedups (#70).
+    """
+    first = next(iter(runs[0][1].values()))
+    segments, ks = list(first["agreement"]), list(first["drafting"])
+    agree, draft, ids = [], [], []
+    for manifest, result in runs:
+        c = manifest["config"]
+        name = c["condition"] + (f" ({Path(c['adapter']).name})" if c["adapter"] else "")
+        ids.append(f"| {name} | {manifest['run_id']} |")
+        for h, e in result.items():
+            a, d = e["agreement"], e["drafting"]
+            cells = [pct(*a[s]) for s in segments] + [pct(sum(a[s][0] for s in a), sum(a[s][1] for s in a))]
+            agree.append(f"| {name} | {h} | {' | '.join(cells)} |")
+            cells = [f"{pct(acc, n)} | {(acc + r) / r:.2f}" for acc, n, r in (d[k] for k in ks)]
+            draft.append(f"| {name} | {h} | {' | '.join(cells)} |")
+    return "\n".join([
+        "Exit diagnostics on validation (#70), written by `python -m thinkguard.report exits` from diagnose runs.", "",
+        "Teacher-forced agreement %: the exit's top-1 equals the full model's, on the example's own critique.", "",
+        f"| checkpoint | exit | {' | '.join(segments)} | all |", "|---|---|" + "---|" * (len(segments) + 1), *agree, "",
+        "Drafting replayed on the checkpoint's own greedy outputs: acceptance % and tokens per full-model step.", "",
+        f"| checkpoint | exit | {' | '.join(f'accepted % k={k} | tokens/step k={k}' for k in ks)} |",
+        "|---|---|" + "---|---|" * len(ks), *draft, "",
+        "| checkpoint | run_id |", "|---|---|", *ids, "",
+    ])  # fmt: skip
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Results tables from stored predictions.")
     tables = parser.add_subparsers(dest="table", required=True)
     scores = tables.add_parser("scores", help="results/scores.csv and results/paired_diffs.csv")
     scores.add_argument("--runs", nargs="+", required=True, help="run ids under THINKGUARD_RUNS")
     tables.add_parser("gate", help="results/gate.md from results/scores.csv")
+    exits = tables.add_parser("exits", help="reports/exit_diagnostics.md from diagnose runs")
+    exits.add_argument("--runs", nargs="+", required=True, help="diagnose run ids under THINKGUARD_RUNS")
     args = parser.parse_args(argv)
+    if args.table == "exits":
+        files = ("manifest.json", "exit_diagnostics.json")
+        runs = [[json.loads((RUNS / i / f).read_text(encoding="utf-8")) for f in files] for i in args.runs]
+        (REPORTS / "exit_diagnostics.md").write_text(exit_tables(runs), encoding="utf-8", newline="\n")
+        return
     if args.table == "gate":
         text = gate(read_csv(RESULTS / "scores.csv"), read_csv(RESULTS / "paper_targets.csv"))
         (RESULTS / "gate.md").write_text(text, encoding="utf-8", newline="\n")

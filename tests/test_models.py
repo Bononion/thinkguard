@@ -42,6 +42,20 @@ def test_load_condition_takes_a_registered_adapter_from_the_hub_and_a_directory_
         models.load_condition(Entry("C", "r", "base", "B", adapter, "greedy"), device="cpu")
     assert calls == [
         (("org/base", "rev-base"), {"adapter": "org/thinkguard-repro-C", "adapter_revision": "rev-thinkguard-repro-C",
-                                    "device": "cpu"}),
-        (("org/base", "rev-base"), {"adapter": str(tmp_path), "adapter_revision": None, "device": "cpu"}),
+                                    "device": "cpu", "trainable": False}),
+        (("org/base", "rev-base"), {"adapter": str(tmp_path), "adapter_revision": None, "device": "cpu",
+                                    "trainable": False}),
     ]  # fmt: skip
+
+
+def test_an_adapter_loads_trainable_only_when_asked(tiny_model, tmp_path):
+    torch.manual_seed(1)
+    lora = LoraConfig(r=4, target_modules=["q_proj", "v_proj"], init_lora_weights=False)
+    get_peft_model(AutoModelForCausalLM.from_pretrained(tiny_model, dtype=torch.float32), lora).save_pretrained(
+        tmp_path
+    )
+    frozen = load(tiny_model, adapter=tmp_path, device="cpu", dtype=torch.float32)
+    trainable = load(tiny_model, adapter=tmp_path, device="cpu", dtype=torch.float32, trainable=True)
+    assert not any(p.requires_grad for p in frozen.parameters())
+    assert all(p.requires_grad == ("lora_" in n) for n, p in trainable.named_parameters())
+    assert torch.equal(logits(frozen), logits(trainable))
