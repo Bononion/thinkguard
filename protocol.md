@@ -30,7 +30,7 @@ differences use the cluster bootstrap (#65).
 | 1 | Does training on critiques improve the guard over training on labels alone? | L vs C | lenient unsafe F1 per test set; BeaverTails category macro F1 | `results/table_reproduction.md` |
 | 2 | Does LoRA adaptation improve over the base guard? | B vs L, B vs C | lenient unsafe F1, precision, recall; AUPRC per test set | `results/table_reproduction.md` |
 | 3 | How close is our reproduction to the released ThinkGuard and the paper? | R vs C (reference only) | lenient unsafe F1 per test set | `results/table_reproduction.md` |
-| 4 | Does early-exit adaptation keep C's quality? | E-AR vs C | unsafe F1 per test set | `results/table_extension.md` |
+| 4 | Does early-exit adaptation keep C's quality? | E-AR vs C | lenient unsafe F1 per test set | `results/table_extension.md` |
 | 5 | Does self-speculative decoding make the guard faster with the same outputs? | E-SSD vs E-AR | token-ID equality; latency and throughput (#89) | `results/table_extension.md` |
 
 R is a reference: it is trained with full fine-tuning on data and settings we cannot fully check, so question 3 gets
@@ -116,7 +116,8 @@ output predicts none. Over the 14 BeaverTails categories (`configs/data/sources.
 
 ### Paired differences (#65)
 
-- Pairs, per test set: C - L (question 1), L - B and C - B (question 2). R gets none (Research questions).
+- Pairs, per test set: C - L (question 1), L - B and C - B (question 2), E-AR - C (question 4). R gets none
+  (Research questions), nor does E-SSD: question 5 compares token IDs and latency, not F1.
 - Difference: `lenient.unsafe_f1` of the first condition minus the second's, over the scored rows.
 - 95% CI: paired cluster bootstrap. A cluster is the test rows with one `prompt_hash` (BeaverTails has up to 5
   responses per prompt). Each of 10,000 resamples draws as many clusters as the test set has, with replacement, and

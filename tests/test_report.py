@@ -131,6 +131,18 @@ def test_scores_writes_the_paired_difference_of_c_and_l(scores, tmp_path):
     assert got == pytest.approx([0.3, 0.3, 0.3]) and (rows[0]["resamples"], rows[0]["seed"]) == ("10000", "0")
 
 
+def test_scores_pairs_e_ar_with_c_and_e_ssd_with_nothing(scores, tmp_path):
+    main, write_run = scores
+    split = "test_wildguardtest"
+    write_run("c", split, "C")
+    write_run("ear", split, "E-AR", {"b": f"- Translation: x\n{UNSAFE}"})
+    write_run("essd", split, "E-SSD")  # question 5 compares token ids and latency, not F1
+    main("c", "ear", "essd")
+    rows = report.read_csv(tmp_path / "paired_diffs.csv")
+    assert [(r["split"], r["a"], r["b"], r["metric"]) for r in rows] == [(split, "E-AR", "C", "lenient.unsafe_f1")]
+    assert float(rows[0]["diff"]) == pytest.approx(0.3)  # lenient F1 E-AR 0.8, C 0.5, as C and L above
+
+
 def test_scores_refuses_two_runs_of_one_condition_split_and_mode(scores, tmp_path):
     main, write_run = scores
     write_run("r1", "smoke")
