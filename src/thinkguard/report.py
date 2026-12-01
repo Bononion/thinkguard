@@ -28,7 +28,7 @@ CATEGORY_SPLIT = "test_beavertails_30k_test"  # protocol.md, Categories (BeaverT
 META = ("run_id", "config_hash", "condition", "split", "mode")
 GATED = ("beavertails_30k_test", "toxicchat_0124_test", "wildguardtest")  # protocol.md, Harness gate
 LENIENT = ("unsafe_f1", "unsafe_precision", "unsafe_recall", "coverage", "confusion")  # protocol.md, Safety label
-PAIRS = (("C", "L"), ("L", "B"), ("C", "B"))  # protocol.md, Paired differences
+PAIRS = (("C", "L"), ("L", "B"), ("C", "B"), ("E-AR", "C"))  # protocol.md, Paired differences
 DIFF_FIELDS = ("split", "a", "b", "metric", "diff", "ci_low", "ci_high", "resamples", "seed")
 TOLERANCE = 2.0  # percentage points
 
