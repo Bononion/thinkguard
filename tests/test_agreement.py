@@ -8,7 +8,7 @@ torch = pytest.importorskip("torch")
 
 from test_prompts import example  # noqa: E402
 
-from thinkguard.evaluation.agreement import SEGMENTS, agreement  # noqa: E402
+from thinkguard.evaluation.agreement import SEGMENTS, agreement, drafting  # noqa: E402
 from thinkguard.models.exits import exit_logits  # noqa: E402
 from thinkguard.prompts import encode  # noqa: E402
 
@@ -31,3 +31,15 @@ def test_agreement_matches_a_direct_count(model):
         same = (exit_logits(model, states, 1)[0].argmax(-1) == exit_logits(model, states, 2)[0].argmax(-1)).tolist()
     expected = {s: [sum(same[a - 1 : b - 1]), b - a] for s, (a, b) in ((s, enc.spans[s]) for s in SEGMENTS)}
     assert agreement(model, EXAMPLES[1:], [1])[1] == expected
+
+
+@pytest.mark.parametrize(
+    "matches, k, expected",
+    [([True] * 5, 2, (3, 4, 2)),  # 2 accepted + 1, then the last 2 drafted but the final token is the full model's
+     ([False] * 3, 4, (0, 6, 3)),  # every round drafts what is left, accepts nothing, adds one token
+     ([True, False, True, True], 4, (2, 6, 2)),
+     ([True, True, False, True, True, True], 2, (4, 4, 2))],  # the full model's token 2 replaces the mismatch
+)  # fmt: skip
+def test_drafting_counts_rounds_as_assisted_generation(matches, k, expected):
+    accepted, drafted, rounds = drafting(matches, k)
+    assert (accepted, drafted, rounds) == expected and accepted + rounds == len(matches)  # every token is emitted once

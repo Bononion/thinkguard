@@ -39,3 +39,20 @@ def agreement(model, examples, exits, batch_size=8):
                     counts[h][s][0] += int(agree[in_s].sum())
                     counts[h][s][1] += int(in_s.sum())
     return counts
+
+
+def drafting(matches, k):
+    """(accepted, drafted, rounds) of k-token self-speculative drafts on one greedy output, as transformers' assisted
+    generation checks them (4.57.1, _assisted_decoding): matches[i] is whether the draft's top-1 for output token i,
+    given the output before it, is that token. Each round drafts min(k, tokens left), accepts its first run of
+    matches, and the full model adds one token; a draft accepted to the output's end gives its last token to the full
+    model. A draft that stops early at a predicted <|eot_id|> is counted as full.
+    """
+    n, p, accepted, drafted, rounds = len(matches), 0, 0, 0, 0
+    while p < n:
+        d, a = min(k, n - p), 0
+        while a < d and matches[p + a]:
+            a += 1
+        a -= a == n - p
+        accepted, drafted, rounds, p = accepted + a, drafted + d, rounds + 1, p + a + 1
+    return accepted, drafted, rounds
