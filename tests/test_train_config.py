@@ -21,7 +21,8 @@ def test_l_and_c_configs_differ_only_in_mode(name):
 @pytest.mark.parametrize(
     "change, match",
     [({"mode": "infer"}, "mode"), ({"eval_split": "test_wildguardtest"}, "test split"), ({"lr": "2e-4"}, "float"),
-     ({"grad_accum": 0}, "positive")],
+     ({"grad_accum": 0}, "positive"), ({"exit_weights": {0: 1.0}}, "exit_weights"),
+     ({"exit_weights": {8: -1.0}}, "exit_weights")],
 )  # fmt: skip
 def test_train_config_rejects(change, match):
     good = dataclasses.asdict(load(TRAIN / "critique.yaml", TrainConfig))

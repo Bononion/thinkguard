@@ -32,6 +32,7 @@ from thinkguard.models import load_condition
 from thinkguard.prompts import encode
 from thinkguard.training.config import MODES, TrainConfig
 from thinkguard.training.data import collate, rows
+from thinkguard.training.early_exit import early_exit_loss
 
 TARGETS = ["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"]
 LORA = LoraConfig(r=16, lora_alpha=32, lora_dropout=0.05, target_modules=TARGETS, task_type="CAUSAL_LM")
@@ -42,10 +43,18 @@ class GuardTrainer(Trainer):
     evaluation.generate.predict, the evaluate command's path, parsed and scored by safety_metrics.
     """
 
-    def __init__(self, *args, eval_examples=(), eval_config=None, **kwargs):
+    def __init__(self, *args, eval_examples=(), eval_config=None, exit_weights=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.eval_examples, self.eval_config = list(eval_examples), eval_config
         self.eval_prompts = [encode(e, "infer").input_ids for e in self.eval_examples]
+        self.exit_weights = exit_weights or {}
+
+    def compute_loss(self, model, inputs, return_outputs=False, num_items_in_batch=None):
+        """Hugging Face's loss (L and C), or with exit_weights the early-exit loss (E, training.early_exit)."""
+        if not self.exit_weights:
+            return super().compute_loss(model, inputs, return_outputs, num_items_in_batch)
+        loss = early_exit_loss(model, inputs, self.exit_weights, num_items_in_batch)
+        return (loss, None) if return_outputs else loss
 
     def evaluate(self, *args, **kwargs):
         """{eval_unsafe_f1, eval_coverage} of the model now, logged; predictions in validation/step-<n>.jsonl."""
@@ -121,6 +130,7 @@ def make_trainer(model, config, train_rows, output_dir, eval_examples=(), **over
     return GuardTrainer(
         model=model, args=TrainingArguments(**args | overrides), train_dataset=Dataset.from_list(train_rows),
         data_collator=collate, callbacks=callbacks, eval_examples=eval_examples, eval_config=eval_config,
+        exit_weights=config.exit_weights,
         eval_dataset=list(eval_examples) or None,  # HF wants one with eval_strategy; evaluate() reads eval_examples
     )  # fmt: skip
 
