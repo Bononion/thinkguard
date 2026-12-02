@@ -270,6 +270,10 @@ all of them ran B out of memory on an L4. The score is the same function of the 
 - For the time budget (2026-12-01): E trains and drafts from one exit fixed before any diagnostics (16), not exits
   chosen by the pilot; the pilot compares two weights only; the exit screen (#83) is merged into #84; C-FT (#74) is
   cut, so a change from C to E is not separated from the effect of training longer.
+- The two E pilots (#71) run on an L4 at microbatch 4 with gradient accumulation 8 instead of 8 with 4, as no A100
+  was available (2026-12-01, before any pilot ran). Each optimizer step still takes 32 rows and the same loss
+  (`token_mean_all` over the step's tokens, checked in `tests/test_train.py`), but rows are grouped into microbatches
+  differently, so a run is not bit-identical to one at 8 with 4. The full E run (#72) uses 8 with 4.
 
 ## Training data filtering
 

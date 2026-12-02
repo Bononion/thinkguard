@@ -34,5 +34,6 @@ def test_train_config_rejects(change, match):
 def test_the_e_pilots_are_cs_pilot_from_c_with_exit_16(name, weight):
     c = dataclasses.asdict(load(TRAIN / "pilot_critique.yaml", TrainConfig))
     e = dataclasses.asdict(load(TRAIN / f"pilot_e_exit16_{name}.yaml", TrainConfig))
-    assert {k for k in c if c[k] != e[k]} == {"parent", "exit_weights"}
+    assert {k for k in c if c[k] != e[k]} == {"parent", "exit_weights", "microbatch", "grad_accum"}
     assert (e["parent"], e["exit_weights"]) == ("C", {16: weight})
+    assert e["microbatch"] * e["grad_accum"] == c["microbatch"] * c["grad_accum"]  # an L4's split of the same step
