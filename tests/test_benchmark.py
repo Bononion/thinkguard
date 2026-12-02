@@ -31,6 +31,7 @@ def test_run_times_every_row_with_every_decoder_once_per_repeat_in_a_shuffled_or
         assert 0 < r["model_ms"] <= r["e2e_ms"]
         assert r["tokens"] == ar[r["example_id"]]["tokens"]  # E-SSD's tokens are greedy's in float32
         assert r["allocated"] is r["peak_allocated"] is r["peak_reserved"] is None  # no CUDA
+        assert r["attention"] == "sdpa"  # transformers' default; nothing in load() changes it
         if r["draft_tokens"] is None:
             assert (r["forwards_full"], r["forwards_draft"]) == (r["tokens"], 0)  # one forward per token
         else:

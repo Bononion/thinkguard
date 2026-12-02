@@ -206,7 +206,8 @@ rows), never a test set.
     tokenization, `generate`, the unsafe score and decoding, each with the GPU synchronized at both ends; the prompt's
     and the kept output's token counts; the forwards inside `generate` at full depth (greedy: one per generated
     token; E-SSD: one per verification) and at the exit (one per drafted token); on a GPU, the allocated memory before
-    the request and the peak allocated and reserved memory during it, the peak reset before it.
+    the request and the peak allocated and reserved memory during it, the peak reset before it; the attention
+    implementation transformers chose at load (`sdpa` unless it fell back to `eager`).
   - Inference mode. The command stops if a GPU already has 100 MiB or more in use before the model loads.
   - Reserved memory includes what the process reserved for earlier requests: a decoder's own reserved peak comes
     from a run with that decoder alone.

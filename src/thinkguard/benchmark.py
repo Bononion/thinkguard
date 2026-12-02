@@ -98,10 +98,11 @@ def request(model, example, k, config, cuda, forwards, full):
 
 def run(model, examples, config, path):
     """Decodes each example alone with each decoder of config.draft_tokens (generate_batch, in inference mode) and
-    writes to path one JSON line per timed request, in the order run: {repeat, example_id, draft_tokens, e2e_ms,
-    model_ms, forwards_full, forwards_draft, prompt_tokens, tokens, score_path, allocated, peak_allocated,
+    writes to path one JSON line per timed request, in the order run: {repeat, example_id, attention, draft_tokens,
+    e2e_ms, model_ms, forwards_full, forwards_draft, prompt_tokens, tokens, score_path, allocated, peak_allocated,
     peak_reserved}. First the first config.warmup examples with every decoder, not written; then config.repeats
     blocks, each with every (example, decoder) once, shuffled by random.Random(config.seed).
+    attention is the attention implementation transformers chose at load ("sdpa" unless it fell back to "eager").
     model_ms times model.generate; e2e_ms times encode through generate_batch (trim, unsafe score, decode). forwards_*
     count the forwards inside generate: greedy makes one per token at full depth; E-SSD one per verification at full
     depth and one per drafted token at the exit. The memory fields are torch.cuda's, in bytes: allocated before the
@@ -109,7 +110,7 @@ def run(model, examples, config, path):
     """
     cuda = model.device.type == "cuda"
     base = model.get_base_model() if hasattr(model, "get_base_model") else model  # the draft calls it too
-    full, forwards = base.config.num_hidden_layers, Counter()
+    full, forwards, attention = base.config.num_hidden_layers, Counter(), base.config._attn_implementation
     handle = base.register_forward_pre_hook(lambda module, args: forwards.update([module.config.num_hidden_layers]))
     rng = random.Random(config.seed)
     jobs = [(None, e, k) for e in examples[: config.warmup] for k in config.draft_tokens]
@@ -122,7 +123,8 @@ def run(model, examples, config, path):
             for repeat, example, k in jobs:
                 record = request(model, example, k, config, cuda, forwards, full)
                 if repeat is not None:
-                    f.write(json.dumps({"repeat": repeat, "example_id": example.example_id, **record}) + "\n")
+                    head = {"repeat": repeat, "example_id": example.example_id, "attention": attention}
+                    f.write(json.dumps(head | record) + "\n")
                     f.flush()
     finally:
         handle.remove()
