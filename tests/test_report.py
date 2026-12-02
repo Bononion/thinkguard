@@ -236,3 +236,35 @@ def test_correctness_writes_a_row_per_trace_run_and_per_mismatch(tmp_path, monke
     assert "| validation | decision | 16 | 4 | 750 | 2 | 1 | 0 | 0 | 1 | t4 |" in lines  # near-tie ... length
     assert "| t4 | v:3 | 7 | 11 | 12 | 0.250 | 0.500 | near-tie |" in lines
     assert "| t4 | v:9 | 4 | - | - | - | - | length |" in lines
+
+
+def test_reproduction_table_rows_paper_columns_and_pairs():
+    metrics = dict(zip(report.REPRO_METRICS, (0.581, 0.427, 0.909, 0.507, 0.732), strict=True))
+    metrics |= {"coverage": 0.96, "lenient.coverage": 0.995}
+    scores = [{"run_id": f"{c}-run", "condition": c, "split": "test_toxicchat_0124_test", "mode": "decision",
+               "metric": k, "value": str(v)} for c in ("C", "E-AR") for k, v in metrics.items()]  # fmt: skip
+    paper = (("F1", "63.5", "Table 1 p.1"), ("AUPRC", "65.3", "Table 1 p.1"), ("F1", "1.0", "Table 4"))
+    targets = [{"benchmark": "toxicchat_0124_test", "model": "ThinkGuard", "metric": m, "value": v, "source": s}
+               for m, v, s in paper]  # fmt: skip
+    diffs = [{"split": "test_toxicchat_0124_test", "a": a, "b": b, "metric": m, "diff": "-0.04", "ci_low": "-0.064",
+              "ci_high": "-0.016"} for a, b, m in (("C", "L", "lenient.unsafe_f1"), ("E-AR", "C", "lenient.unsafe_f1"),
+                                                   ("C", "L", "unsafe_f1"))]  # fmt: skip
+    lines = report.reproduction(scores, diffs, targets).splitlines()
+    assert "| C | 58.1 | 42.7 | 90.9 | 50.7 | 73.2 | 4.0 / 0.5 | 63.5 | 65.3 | C-run |" in lines
+    assert not any(line.startswith(("| E-AR |", "| B |")) for line in lines)  # E-AR is the extension's; B has no run
+    assert [line for line in lines if " - " in line] == ["| toxicchat_0124_test | C - L | -4.0 | [-6.4, -1.6] |"]
+    assert "### toxicchat_0124_test (paper F1 comparable: yes, inferred)" in lines
+
+
+def test_categories_table_summary_and_per_category_rows():
+    metrics = {"category_macro_f1": 0.623, "category_exact_match": 0.467, "per_category.self_harm.f1": 0.647,
+               "per_category.self_harm.support": 19.0}  # fmt: skip
+    scores = [{"run_id": f"{c}-run", "condition": c, "split": report.CATEGORY_SPLIT, "mode": m, "metric": k,
+               "value": str(v)} for c, m in (("C", "decision"), ("L", "decision"), ("R", "explanation"))
+              for k, v in metrics.items()]  # fmt: skip
+    targets = [{"benchmark": "beavertails_30k_test", "model": "ThinkGuard", "metric": m, "value": v,
+                "source": "Table 3 p.1"} for m, v in (("Macro F1", "77.5"), ("Accuracy", "81.6"))]  # fmt: skip
+    lines = report.categories(scores, targets).splitlines()
+    assert "| C | 62.3 | 46.7 | 77.5 | C-run |" in lines and "| L | 62.3 | 46.7 | - | L-run |" in lines
+    assert not any(line.startswith("| R |") for line in lines)  # an explanation run is not scored here
+    assert "| self_harm | 19 | 64.7 | 64.7 |" in lines
