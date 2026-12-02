@@ -181,6 +181,21 @@ rows), never a test set.
   keep the pairs whose E-SSD token IDs equal E-AR's on every row, or whose every mismatch is a traced near-tie (#80);
   then those that fit in GPU memory; then pick the lowest median end-to-end latency per request. If none is faster
   than E-AR, the fastest is kept and reported as no gain.
+- Decoder correctness (#80), fixed before E-SSD runs on E:
+  - Compared: each row's `generated_ids` of E-SSD and of E-AR, same checkpoint, split, mode and `max_new_tokens`.
+    E-AR is decoded at batch size 1 here, as E-SSD is, so the decoding is the only difference. Sets: `validation`
+    decision-only (750 rows) and `smoke` with the explanation (32 rows).
+  - A row's first mismatch is the first index p where the two differ. A difference in length only (one output is a
+    prefix of the other) is not a near-tie.
+  - Trace (`thinkguard.trace`): both paths are replayed with each run's own settings on the GPU type both ran on,
+    and record their float32 logits at p (E-SSD's last at that length, the full model's verification of the accepted
+    tokens). A replay that does not give back its stored tokens through p is not reproduced.
+  - Near-tie: both replays reproduce, and the swing, how much `l[a] - l[b]` changes from E-AR's logits to E-SSD's
+    (a, b the tokens E-AR and E-SSD chose at p), is at most 4 bf16 steps of the largest of the four logits, a bf16
+    step at x being `2^(floor(log2|x|) - 7)` (0.5 logits in all for |x| in [16, 32)). The largest difference
+    between two numeric paths measured so far is 0.125 (`evaluation/score.py`).
+  - Any other mismatch is reviewed and its cause recorded: a bug (fixed, then everything is rerun) or unexplained.
+    A `k` with an unexplained mismatch does not go forward.
 
 ### Loss convention (#62)
 
