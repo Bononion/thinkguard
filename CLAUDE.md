@@ -44,6 +44,7 @@ uv run python -m thinkguard.diagnose --condition C --predictions <validation pre
 uv run python -m thinkguard.report exits --runs <diagnose id> [...]   # → reports/exit_diagnostics.md, no GPU
 uv run python -m thinkguard.trace --ar <E-AR run> --ssd <E-SSD run>   # GPU host if a row differs
 uv run python -m thinkguard.report correctness --runs <trace id> [...]   # → reports/decoder_correctness.md
+uv run python -m thinkguard.benchmark --config configs/decode/<x>.yaml [--adapter <ckpt>]   # GPU host, timing.jsonl
 ```
 
 The evaluate command reads its split's source from `data/interim/` (not in git), so run steps 1–2 of the data
