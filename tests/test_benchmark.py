@@ -5,10 +5,12 @@ import json
 from itertools import product
 
 import pytest
+import yaml
 from test_prompts import example
 
 torch = pytest.importorskip("torch")
 
+from thinkguard import benchmark  # noqa: E402
 from thinkguard.benchmark import BenchmarkConfig, run  # noqa: E402
 
 EXAMPLES = [dataclasses.replace(example(), example_id=f"e{i}", user_prompt=u)
@@ -43,3 +45,12 @@ def test_run_times_every_row_with_every_decoder_once_per_repeat_in_a_shuffled_or
 def test_config_rejects_bad_values(field, value):
     with pytest.raises(ValueError):
         dataclasses.replace(CONFIG, **{field: value})
+
+
+def test_main_stops_on_a_busy_gpu_before_reading_the_split(tmp_path, monkeypatch):
+    path = tmp_path / "config.yaml"
+    path.write_text(yaml.safe_dump(dataclasses.asdict(CONFIG)), encoding="utf-8")
+    monkeypatch.setattr(benchmark, "gpu_memory_used", lambda: [2000])
+    monkeypatch.setattr(benchmark, "load_split", lambda name: pytest.fail("read the split on a busy GPU"))
+    with pytest.raises(ValueError, match="another process"):
+        benchmark.main(["--config", str(path)])

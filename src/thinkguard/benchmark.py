@@ -1,19 +1,32 @@
 """Timing and memory of greedy and self-speculative decoding on one checkpoint (#82; protocol.md, Selection rules,
 Extension: Timing): one raw record per request, aggregated later by report (#89).
+
+Run from the repo root: python -m thinkguard.benchmark --config configs/decode/<x>.yaml [--adapter <checkpoint dir>]
+Writes runs/<id>/manifest.json and runs/<id>/timing.jsonl (run). Stops before loading the model if a GPU already has
+BUSY_MIB in use, and on a test split behind evaluate's firewall.
 """
 
+import argparse
 import contextlib
 import json
 import random
+import subprocess
 import time
 from collections import Counter
 from dataclasses import dataclass
+from pathlib import Path
 
 import torch
 
-from thinkguard.evaluate import MODES
+from thinkguard import runs
+from thinkguard.config import load
+from thinkguard.data.manifest import load_split
+from thinkguard.evaluate import MODES, check_firewall
 from thinkguard.evaluation.generate import generate_batch
+from thinkguard.models import checkpoint, load_condition
 from thinkguard.prompts import encode
+
+BUSY_MIB = 100  # protocol.md, Timing: a GPU with this much in use before the model loads is used by another process
 
 
 @dataclass(frozen=True)
@@ -113,3 +126,36 @@ def run(model, examples, config, path):
                     f.flush()
     finally:
         handle.remove()
+
+
+def gpu_memory_used():
+    """MiB in use on each GPU from nvidia-smi, [] without one."""
+    try:
+        query = ["nvidia-smi", "--query-gpu=memory.used", "--format=csv,noheader,nounits"]
+        return [int(x) for x in subprocess.run(query, capture_output=True, text=True, check=True).stdout.split()]
+    except (OSError, subprocess.CalledProcessError):
+        return []
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Time greedy and self-speculative decoding of one checkpoint.")
+    parser.add_argument("--config", required=True, help="a BenchmarkConfig YAML file")
+    parser.add_argument("--adapter", type=Path, help="a checkpoint directory instead of the registry's adapter")
+    args = parser.parse_args(argv)
+    config = load(args.config, BenchmarkConfig)
+    if args.adapter and config.split.startswith("test_"):  # a test split runs only registered, frozen checkpoints
+        raise ValueError(f"{config.split}: --adapter is not allowed on a test split")
+    entry = checkpoint(config.condition, args.adapter)
+    check_firewall(args.config, config.split)
+    used = gpu_memory_used()
+    if any(mib >= BUSY_MIB for mib in used):  # before load_condition, so it is another process's memory
+        raise ValueError(f"another process is using the GPU ({used} MiB in use): timings would be skewed")
+    examples = load_split(config.split)
+    parent = args.adapter and entry.adapter
+    with runs.start_run("benchmark", config, splits=(config.split,), parent=parent) as run_dir:
+        print(run_dir, flush=True)
+        run(load_condition(entry), examples, config, run_dir / "timing.jsonl")
+
+
+if __name__ == "__main__":
+    main()
