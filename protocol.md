@@ -196,6 +196,23 @@ rows), never a test set.
     between two numeric paths measured so far is 0.125 (`evaluation/score.py`).
   - Any other mismatch is reviewed and its cause recorded: a bug (fixed, then everything is rerun) or unexplained.
     A `k` with an unexplained mismatch does not go forward.
+- Timing (#82, `thinkguard.benchmark`), fixed before any timing run:
+  - One process loads the checkpoint once and decodes every request at batch size 1 through the evaluate path
+    (`generate_batch`: same prompt, stop, trim and unsafe score) with each decoder of the config: greedy (E-AR) and
+    E-SSD at each `k`, on the same rows of one split and mode (decision-only = W1, with the explanation = W2).
+  - Order: the first `warmup` rows with every decoder, not recorded; then `repeats` blocks, each with every
+    (row, decoder) once, shuffled by the config's seed.
+  - Recorded per request (`timing.jsonl`): `model_ms`, the time of `generate`, and `e2e_ms`, from the text through
+    tokenization, `generate`, the unsafe score and decoding, each with the GPU synchronized at both ends; the prompt's
+    and the kept output's token counts; the forwards inside `generate` at full depth (greedy: one per generated
+    token; E-SSD: one per verification) and at the exit (one per drafted token); on a GPU, the allocated memory before
+    the request and the peak allocated and reserved memory during it, the peak reset before it.
+  - Inference mode. The command stops if a GPU already has 100 MiB or more in use before the model loads.
+  - Reserved memory includes what the process reserved for earlier requests: a decoder's own reserved peak comes
+    from a run with that decoder alone.
+  - Noise band: two back-to-back runs of one config on one machine give each decoder a median `model_ms` and a
+    median `e2e_ms` within 3% of the first run's.
+  - Aggregates (p50, p95, speedup) are defined with the final benchmark (#89).
 
 ### Loss convention (#62)
 
