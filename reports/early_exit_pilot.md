@@ -5,8 +5,8 @@ The two pilot configs of protocol.md (Selection rules, Extension), scored and ch
 ## Setup
 
 - Both start from C's adapter (`thinkguard-repro/thinkguard-repro-C@732211e`), train 1 epoch on the pilot split
-  (1,000 rows, 32 optimizer steps of 32 rows) with C's loss plus the exit-16 loss, and are scored once on the
-  validation split (750 rows, decision-only, first-line `unsafe_f1`, as checkpoint selection).
+  (1,000 rows: 31 optimizer steps of 32 rows and a last one of 8) with C's loss plus the exit-16 loss, and are
+  scored once on the validation split (750 rows, decision-only, first-line `unsafe_f1`, as checkpoint selection).
 - They differ only in the exit-16 weight: `configs/train/pilot_e_exit16_w1.yaml` (`{16: 1.0}`) and
   `pilot_e_exit16_w024.yaml` (`{16: 0.24}`, LayerSkip's weight for this layer).
 - Colab L4, 2026-12-02, code `4a70ae2`, microbatch 1 with gradient accumulation 32 (protocol.md, Deviations).

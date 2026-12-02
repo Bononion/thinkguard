@@ -199,7 +199,7 @@ def exit_tables(runs):
     for manifest, result in runs:
         c = manifest["config"]
         adapter = c["adapter"] and Path(c["adapter"])
-        name = c["condition"] + (f" ({adapter.parent.name}/{adapter.name})" if adapter else "")  # run/checkpoint
+        name = c["condition"] + (f" ({adapter.parent.name}/{adapter.name})" if adapter else "")
         ids.append(f"| {name} | {manifest['run_id']} |")
         for h, e in result.items():
             a, d = e["agreement"], e["drafting"]
