@@ -216,3 +216,23 @@ def test_exits_writes_a_table_per_checkpoint_and_exit(tmp_path, monkeypatch):
     assert "| C | 8 | 75.0 | 25.0 | - | 50.0 |" in lines
     assert "| E-AR (run/checkpoint-120) | 8 | 75.0 | 2.50 | 50.0 | 2.50 |" in lines  # (6 + 4) / 4 tokens per step
     assert "| E-AR (run/checkpoint-120) | e |" in lines
+
+
+def test_correctness_writes_a_row_per_trace_run_and_per_mismatch(tmp_path, monkeypatch):
+    monkeypatch.setattr(report, "RUNS", tmp_path)
+    monkeypatch.setattr(report, "REPORTS", tmp_path)
+    near_tie = {"example_id": "v:3", "p": 7, "kind": "near-tie", "a": 11, "b": 12, "swing": 0.25, "tau": 0.5}
+    traces = {"t2": (2, {}, []), "t4": (4, {"near-tie": 1, "length": 1}, [near_tie, {"example_id": "v:9", "p": 4,
+                                                                                  "kind": "length"}])}  # fmt: skip
+    for run_id, (k, kinds, mismatches) in traces.items():
+        (tmp_path / run_id).mkdir()
+        (tmp_path / run_id / "manifest.json").write_text(json.dumps({"run_id": run_id}), encoding="utf-8")
+        result = {"split": "validation", "mode": "decision", "exit": 16, "draft_tokens": k, "rows": 750,
+                  "kinds": kinds, "mismatches": mismatches}  # fmt: skip
+        (tmp_path / run_id / "mismatches.json").write_text(json.dumps(result), encoding="utf-8")
+    report.main(["correctness", "--runs", "t2", "t4"])
+    lines = (tmp_path / "decoder_correctness.md").read_text(encoding="utf-8").splitlines()
+    assert "| validation | decision | 16 | 2 | 750 | 0 | 0 | 0 | 0 | 0 | t2 |" in lines
+    assert "| validation | decision | 16 | 4 | 750 | 2 | 1 | 0 | 0 | 1 | t4 |" in lines  # near-tie ... length
+    assert "| t4 | v:3 | 7 | 11 | 12 | 0.250 | 0.500 | near-tie |" in lines
+    assert "| t4 | v:9 | 4 | - | - | - | - | length |" in lines

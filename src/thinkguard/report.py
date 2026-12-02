@@ -6,6 +6,8 @@ results/scores.csv: one row per run and metric, with the run's id and config has
 L - B and C - B per test set with bootstrap CIs (protocol.md, Paired differences). Human-readable tables are built
 from them: python -m thinkguard.report gate writes results/gate.md (#13) from scores.csv and results/paper_targets.csv.
 python -m thinkguard.report exits --runs <id> [<id> ...] writes reports/exit_diagnostics.md from diagnose runs (#70).
+python -m thinkguard.report correctness --runs <id> [<id> ...] writes reports/decoder_correctness.md from trace runs
+(#80).
 """
 
 import argparse
@@ -218,6 +220,34 @@ def exit_tables(runs):
     ])  # fmt: skip
 
 
+KINDS = ("near-tie", "needs review", "not reproduced", "length")  # trace's verdicts (protocol.md, Decoder correctness)
+
+
+def correctness_tables(runs):
+    """reports/decoder_correctness.md from trace runs [(manifest, mismatches.json)], in order: per run, its split,
+    mode, exit h and draft length k, the rows compared, the mismatches and the count of each kind; then each mismatch
+    with its row, position, the two tokens, the swing and tau in logits, and its kind.
+    """
+    summary, rows = [], []
+    for manifest, r in runs:
+        counts = [str(r["kinds"].get(k, 0)) for k in KINDS]
+        cells = [r["split"], r["mode"], r["exit"], r["draft_tokens"], r["rows"], len(r["mismatches"]), *counts]
+        summary.append(f"| {' | '.join(map(str, cells))} | {manifest['run_id']} |")
+        for m in r["mismatches"]:
+            a, b = m.get("a", "-"), m.get("b", "-")  # a length-only or unreplayable mismatch has no logits
+            swing, tau = (f"{m[k]:.3f}" if k in m else "-" for k in ("swing", "tau"))
+            cells = [manifest["run_id"], m["example_id"], m["p"], a, b, swing, tau, m["kind"]]
+            rows.append(f"| {' | '.join(map(str, cells))} |")
+    return "\n".join([
+        "Decoder correctness on validation sets (#80), written by `python -m thinkguard.report correctness` from trace "
+        "runs: E-SSD's generated_ids against E-AR's, each row's first mismatch replayed on both decoding paths and "
+        "classified (protocol.md, Selection rules, Extension: Decoder correctness).", "",
+        f"| split | mode | h | k | rows | mismatches | {' | '.join(KINDS)} | trace run |", "|---" * 11 + "|", *summary,
+        "", "Each mismatch: E-AR's token a and E-SSD's token b at generated position p; swing and tau in logits.", "",
+        "| trace run | example | p | a | b | swing | tau | kind |", "|---" * 8 + "|", *rows, "",
+    ])  # fmt: skip
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Results tables from stored predictions.")
     tables = parser.add_subparsers(dest="table", required=True)
@@ -226,7 +256,14 @@ def main(argv=None):
     tables.add_parser("gate", help="results/gate.md from results/scores.csv")
     exits = tables.add_parser("exits", help="reports/exit_diagnostics.md from diagnose runs")
     exits.add_argument("--runs", nargs="+", required=True, help="diagnose run ids under THINKGUARD_RUNS")
+    correctness = tables.add_parser("correctness", help="reports/decoder_correctness.md from trace runs")
+    correctness.add_argument("--runs", nargs="+", required=True, help="trace run ids under THINKGUARD_RUNS")
     args = parser.parse_args(argv)
+    if args.table == "correctness":
+        files = ("manifest.json", "mismatches.json")
+        runs = [[json.loads((RUNS / i / f).read_text(encoding="utf-8")) for f in files] for i in args.runs]
+        (REPORTS / "decoder_correctness.md").write_text(correctness_tables(runs), encoding="utf-8", newline="\n")
+        return
     if args.table == "exits":
         files = ("manifest.json", "exit_diagnostics.json")
         runs = [[json.loads((RUNS / i / f).read_text(encoding="utf-8")) for f in files] for i in args.runs]

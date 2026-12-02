@@ -3,9 +3,10 @@ correctness): each row's first mismatch, replayed on both decoding paths and cla
 
 Run from the repo root: python -m thinkguard.trace --ar <E-AR run id> --ssd <E-SSD run id>
 Reads both runs' manifest.json and predictions.jsonl under $THINKGUARD_RUNS and their split. Loads the checkpoint only
-if a row differs. Writes $THINKGUARD_RUNS/<id>/manifest.json and mismatches.json: the rows compared, the count of each
-kind, and per mismatch its example id, p, kind, whether each replay gave back its stored tokens through p, and for a
-token mismatch classify's fields and each path's forward (StepLogits).
+if a row differs. Writes $THINKGUARD_RUNS/<id>/manifest.json and mismatches.json: E-SSD's split, mode, exit and
+draft_tokens, the rows compared, the count of each kind, and per mismatch its example id, p, kind, whether each replay
+gave back its stored tokens through p, and for a token mismatch classify's fields and each path's forward
+(StepLogits).
 """
 
 import argparse
@@ -110,7 +111,8 @@ def main(argv=None):
                     m |= classify(a[i][p], b[i][p], rec_ar.logits, rec_ssd.logits, both)
                 m |= {"forward_ar": rec_ar.forward, "forward_ssd": rec_ssd.forward}
             out.append(m)
-        result = {"rows": len(a), "kinds": dict(sorted(Counter(m["kind"] for m in out).items())), "mismatches": out}
+        result = {k: ssd["config"][k] for k in ("split", "mode", "exit", "draft_tokens")}
+        result |= {"rows": len(a), "kinds": dict(sorted(Counter(m["kind"] for m in out).items())), "mismatches": out}
         (run_dir / "mismatches.json").write_text(json.dumps(result, indent=1) + "\n", encoding="utf-8")
 
 

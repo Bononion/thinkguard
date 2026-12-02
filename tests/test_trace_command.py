@@ -55,7 +55,8 @@ def traced(model, tmp_path, monkeypatch):
 def test_equal_runs_have_no_mismatch_and_load_no_model(traced, monkeypatch):
     edit, run = traced
     monkeypatch.setattr(trace, "load_condition", lambda entry: pytest.fail("loaded a model with nothing to replay"))
-    assert run() == {"rows": 3, "kinds": {}, "mismatches": []}
+    assert run() == {"split": "smoke", "mode": "explanation", "exit": 1, "draft_tokens": 2, "rows": 3, "kinds": {},
+                     "mismatches": []}  # fmt: skip
 
 
 def test_edited_tokens_are_found_and_only_their_side_does_not_reproduce(traced):

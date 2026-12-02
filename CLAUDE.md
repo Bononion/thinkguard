@@ -42,6 +42,8 @@ uv run python -m thinkguard.report gate     # results/scores.csv → results/gat
 uv run python -m thinkguard.train --config configs/train/critique.yaml [--resume <run dir>]   # GPU host
 uv run python -m thinkguard.diagnose --condition C --predictions <validation predictions> --exits 8 16 24   # GPU host
 uv run python -m thinkguard.report exits --runs <diagnose id> [...]   # → reports/exit_diagnostics.md, no GPU
+uv run python -m thinkguard.trace --ar <E-AR run> --ssd <E-SSD run>   # GPU host if a row differs
+uv run python -m thinkguard.report correctness --runs <trace id> [...]   # → reports/decoder_correctness.md
 ```
 
 The evaluate command reads its split's source from `data/interim/` (not in git), so run steps 1–2 of the data
