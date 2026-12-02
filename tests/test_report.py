@@ -214,5 +214,5 @@ def test_exits_writes_a_table_per_checkpoint_and_exit(tmp_path, monkeypatch):
     report.main(["exits", "--runs", "c", "e"])
     lines = (tmp_path / "exit_diagnostics.md").read_text(encoding="utf-8").splitlines()
     assert "| C | 8 | 75.0 | 25.0 | - | 50.0 |" in lines
-    assert "| E-AR (checkpoint-120) | 8 | 75.0 | 2.50 | 50.0 | 2.50 |" in lines  # (6 + 4) / 4 tokens per step
-    assert "| E-AR (checkpoint-120) | e |" in lines
+    assert "| E-AR (run/checkpoint-120) | 8 | 75.0 | 2.50 | 50.0 | 2.50 |" in lines  # (6 + 4) / 4 tokens per step
+    assert "| E-AR (run/checkpoint-120) | e |" in lines

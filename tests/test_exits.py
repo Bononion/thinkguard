@@ -36,6 +36,16 @@ def test_an_exit_matches_the_model_cut_at_that_depth(model):
     assert torch.allclose(exit_1, cut, atol=1e-6)
 
 
+def test_an_exit_takes_a_bf16_models_states_returned_in_float32(tiny_model):
+    """On a GPU the Trainer's bf16 mode returns the forward's hidden states in float32 (accelerate's
+    convert_outputs_to_fp32) and the exit runs outside autocast: a pilot crashed on it (float != BFloat16)."""
+    model = load(tiny_model, device="cpu", dtype=torch.bfloat16)
+    with torch.no_grad():
+        states = model(IDS, output_hidden_states=True).hidden_states
+        for h in (1, 2):
+            assert torch.equal(exit_logits(model, [s.float() for s in states], h), exit_logits(model, states, h))
+
+
 def test_exits_are_the_same_with_the_lora_merged_and_unmerged(tiny_model):
     """E's adapter can be merged into the base (#66): each exit's logits stay the same."""
     torch.manual_seed(0)  # the LoRA's weights must not depend on which tests ran before
