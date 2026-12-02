@@ -44,8 +44,9 @@ def hub(name, sources=SOURCE_MANIFEST):
 
 def load(path=REGISTRY, sources=SOURCE_MANIFEST):
     """The registry's entries by id, in file order. Raises ValueError if an id repeats, a parent is not an entry or
-    parents form a cycle, an entry without a parent has an adapter, a base or adapter is not a model in sources, or
-    decode is not in DECODES; from_dict raises on an unknown or missing key.
+    parents form a cycle, an entry without a parent has an adapter, a base or adapter is not a model in sources,
+    decode is not in DECODES, or a non-greedy entry has no greedy entry with its weights (base, parent, adapter: E-SSD
+    is E-AR's checkpoint decoded another way); from_dict raises on an unknown or missing key.
     """
     with open(path, encoding="utf-8") as f:
         entries = [from_dict(Entry, e) for e in yaml.safe_load(f)]
@@ -55,11 +56,14 @@ def load(path=REGISTRY, sources=SOURCE_MANIFEST):
     if repeated:
         raise ValueError(f"repeated ids {repeated}")
     by_id = {e.id: e for e in entries}
+    greedy = {(e.base, e.parent, e.adapter) for e in entries if e.decode == "greedy"}
     for e in entries:
         if e.base not in models:
             raise ValueError(f"{e.id}: base {e.base!r} is not a model in {sources}")
         if e.decode not in DECODES:
             raise ValueError(f"{e.id}: decode {e.decode!r} is not one of {DECODES}")
+        if e.decode != "greedy" and (e.base, e.parent, e.adapter) not in greedy:
+            raise ValueError(f"{e.id}: no greedy entry has its base, parent and adapter")
         if e.parent is None and e.adapter is not None:
             raise ValueError(f"{e.id}: an adapter needs a parent to be trained from")
         if e.adapter is not None and e.adapter not in models:

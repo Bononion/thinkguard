@@ -30,6 +30,7 @@ def test_committed_registry_has_the_protocols_conditions():
         ([entry("B"), entry("C", parent="B", adapter="ckpt/C")], "C: adapter 'ckpt/C' is not a model"),
         ([entry("B", base="paper")], "B: base 'paper' is not a model"),
         ([entry("B", decode="sample")], "B: decode 'sample'"),
+        ([entry("B"), entry("E-SSD", parent="B", adapter="m", decode="self_speculative")], "E-SSD: no greedy entry"),
         ([entry("B") | {"parnet": None}], r"unknown keys \['parnet'\]"),
     ],
 )
