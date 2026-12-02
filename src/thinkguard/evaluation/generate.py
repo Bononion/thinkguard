@@ -12,6 +12,7 @@ drafts k tokens, the full model verifies them greedily, so the tokens are greedy
 passed to generate is ignored (it drafted 20, the default, for every k). Prompt, stop, trim and score are greedy's.
 """
 
+import contextlib
 import json
 import os
 from pathlib import Path
@@ -64,12 +65,13 @@ def trim(ids, mode):
 
 
 @torch.no_grad()
-def generate_batch(model, prompts, mode, max_new_tokens, exit=None, draft_tokens=None, processors=()):
+def generate_batch(model, prompts, mode, max_new_tokens, exit=None, draft_tokens=None, processors=(), timer=None):
     """One record per prompt, in order: {generated_ids, text, unsafe_score, score_path}. text keeps special tokens
     and tokenization spaces. score_path is "free" (LabelLogits during generation) or "forward" (one
     extra batched forward for the rows whose output does not start with the prefix). With exit (h) and draft_tokens
     (k) it decodes self-speculatively, one prompt per call (transformers raises otherwise), and sets the model's
     generation_config.num_assistant_tokens to k. processors run after LabelLogits (tests use them to force outputs).
+    timer, a context manager, is entered around model.generate alone (thinkguard.benchmark times it).
     """
     if exit is not None:
         model.generation_config.num_assistant_tokens = draft_tokens
@@ -82,10 +84,11 @@ def generate_batch(model, prompts, mode, max_new_tokens, exit=None, draft_tokens
         assistant_early_exit=exit,
     )  # fmt: skip
     label_logits = LabelLogits(n)
-    out = model.generate(
-        input_ids=ids, attention_mask=mask, generation_config=config, logits_processor=[label_logits, *processors],
-        stopping_criteria=[StopAtExplanation(n)] if mode == "decision" else None,
-    )  # fmt: skip
+    with timer or contextlib.nullcontext():
+        out = model.generate(
+            input_ids=ids, attention_mask=mask, generation_config=config, logits_processor=[label_logits, *processors],
+            stopping_criteria=[StopAtExplanation(n)] if mode == "decision" else None,
+        )  # fmt: skip
     generated = [trim(row[n:].tolist(), mode) for row in out]
     rows = label_logits.logits
     scores = [free_score(g, None if rows is None else rows[b]) for b, g in enumerate(generated)]
