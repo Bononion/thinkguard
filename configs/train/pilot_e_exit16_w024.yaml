@@ -7,8 +7,8 @@ max_length: 2048  # protocol.md, Other choices
 lr: 2.0e-4  # protocol.md, Training
 epochs: 1
 evals_per_epoch: 1  # the pilot's one score: E-AR's validation F1 for the quality tolerance
-microbatch: 4  # 4 x 8 = the 32 rows per step of 8 x 4, so it fits an L4 (protocol.md, Deviations)
-grad_accum: 8
+microbatch: 1  # 1 x 32 = the 32 rows per step of 8 x 4, so it fits an L4 (protocol.md, Deviations)
+grad_accum: 32
 seed: 0
 parent: C
 exit_weights: {16: 0.24}
