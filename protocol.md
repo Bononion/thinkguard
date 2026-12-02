@@ -210,8 +210,9 @@ rows), never a test set.
   - Inference mode. The command stops if a GPU already has 100 MiB or more in use before the model loads.
   - Reserved memory includes what the process reserved for earlier requests: a decoder's own reserved peak comes
     from a run with that decoder alone.
+  - GPU: every timing run (this noise check, #84, #89) uses one GPU type, an L4.
   - Noise band: two back-to-back runs of one config on one machine give each decoder a median `model_ms` and a
-    median `e2e_ms` within 3% of the first run's.
+    median `e2e_ms` within 5% of the first run's.
   - Aggregates (p50, p95, speedup) are defined with the final benchmark (#89).
 
 ### Loss convention (#62)

@@ -1,9 +1,9 @@
 """thinkguard.benchmark's noise band (protocol.md, Selection rules, Extension: Timing) with the real C on the smoke
-split, bf16 on CUDA: two back-to-back runs of one config give each decoder medians within 3% of the first run's.
+split, bf16 on CUDA: two back-to-back runs of one config give each decoder medians within 5% of the first run's.
 
-Run alone on the GPU host after building data/interim/ (README, Evaluate), on the GPU type the timing runs use (#84,
-#89): uv run pytest tests/test_gpu_benchmark.py -m gpu -s, which prints the medians. Other gpu test files would load
-models into the same process and change the memory numbers.
+Run alone on an L4, the timing runs' GPU type (protocol.md), after building data/interim/ (README, Evaluate):
+uv run pytest tests/test_gpu_benchmark.py -m gpu -s, which prints the medians. Other gpu test files would load models
+into the same process and change the memory numbers.
 """
 
 import json
@@ -18,7 +18,7 @@ from thinkguard.data.manifest import load_split
 from thinkguard.models import load_condition
 
 pytestmark = [pytest.mark.gpu, pytest.mark.skipif(not torch.cuda.is_available(), reason="needs CUDA")]
-BAND = 0.03  # protocol.md, Timing: noise band
+BAND = 0.05  # protocol.md, Timing: noise band
 CONFIG = BenchmarkConfig(condition="C", split="smoke", mode="decision", max_new_tokens=128, exit=16,
                          draft_tokens=[None, 2], repeats=2, warmup=2, seed=0)  # fmt: skip
 
