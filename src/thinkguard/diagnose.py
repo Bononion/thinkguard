@@ -2,9 +2,10 @@
 and self-speculative drafting replayed on the checkpoint's own stored greedy outputs. No generation.
 
 Run from the repo root: python -m thinkguard.diagnose --condition C --predictions <file> --exits 8 16 24
-    [--adapter <checkpoint dir>] [--draft-tokens 2 4]
+    [--adapter <checkpoint dir>] [--draft-tokens 2 4] [--batch-size 8]
 --predictions is predict's output of this checkpoint on validation: an evaluate run's predictions.jsonl, or a training
-run's validation/step-<n>.jsonl. Writes $THINKGUARD_RUNS/<id>/manifest.json and exit_diagnostics.json.
+run's validation/step-<n>.jsonl. --batch-size is the rows per forward: 8 ran out of memory on an L4 (22 GiB).
+Writes $THINKGUARD_RUNS/<id>/manifest.json and exit_diagnostics.json.
 """
 
 import argparse
@@ -29,14 +30,16 @@ class DiagnoseConfig:
     predictions_sha256: str
     exits: tuple[int, ...]
     draft_tokens: tuple[int, ...]
+    batch_size: int
 
 
-def diagnose(model, examples, outputs, exits, draft_tokens):
+def diagnose(model, examples, outputs, exits, draft_tokens, batch_size=8):
     """{exit: {agreement: agreement's counts, drafting: {k: [accepted, drafted, rounds] summed over outputs}}};
-    outputs are the model's greedy generated_ids, one per example.
+    outputs are the model's greedy generated_ids, one per example; batch_size rows go through each forward.
     """
-    agree = agreement(model, examples, exits)
-    matches = output_matches(model, [encode(e, "infer").input_ids for e in examples], outputs, exits)
+    agree = agreement(model, examples, exits, batch_size)
+    prompts = [encode(e, "infer").input_ids for e in examples]
+    matches = output_matches(model, prompts, outputs, exits, batch_size)
     return {
         h: {"agreement": agree[h],
             "drafting": {k: [sum(c) for c in zip(*(drafting(m, k) for m in matches[h]), strict=True)]
@@ -52,6 +55,7 @@ def main(argv=None):
     parser.add_argument("--predictions", type=Path, required=True)
     parser.add_argument("--exits", type=int, nargs="+", required=True)
     parser.add_argument("--draft-tokens", type=int, nargs="+", default=[2, 4])
+    parser.add_argument("--batch-size", type=int, default=8, help="rows per forward (8 ran out of memory on an L4)")
     args = parser.parse_args(argv)
     entry = checkpoint(args.condition, args.adapter)
     data = args.predictions.read_bytes()
@@ -61,12 +65,13 @@ def main(argv=None):
         raise ValueError(f"{args.predictions}: its example ids are not the {SPLIT} split's")
     config = DiagnoseConfig(
         args.condition, args.adapter and entry.adapter, hashlib.sha256(data).hexdigest(), tuple(args.exits),
-        tuple(args.draft_tokens),
+        tuple(args.draft_tokens), args.batch_size,
     )  # fmt: skip
     with runs.start_run("diagnose", config, splits=(SPLIT,), parent=config.adapter) as run_dir:
         print(run_dir, flush=True)
         ordered = [outputs[e.example_id] for e in examples]
-        result = diagnose(load_condition(entry), examples, ordered, config.exits, config.draft_tokens)
+        model = load_condition(entry)
+        result = diagnose(model, examples, ordered, config.exits, config.draft_tokens, config.batch_size)
         (run_dir / "exit_diagnostics.json").write_text(json.dumps(result, indent=1) + "\n", encoding="utf-8")
 
 
