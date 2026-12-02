@@ -37,3 +37,10 @@ def test_the_e_pilots_are_cs_pilot_from_c_with_exit_16(name, weight):
     assert {k for k in c if c[k] != e[k]} == {"parent", "exit_weights", "microbatch", "grad_accum"}
     assert (e["parent"], e["exit_weights"]) == ("C", {16: weight})
     assert e["microbatch"] * e["grad_accum"] == c["microbatch"] * c["grad_accum"]  # an L4's split of the same step
+
+
+def test_the_frozen_e_config_is_c_for_one_epoch_from_c_with_the_pilots_weight():
+    """E's full run (#72): the w1 pilot's exit weight (reports/early_exit_pilot.md), else C's training for 1 epoch."""
+    c = dataclasses.asdict(load(TRAIN / "critique.yaml", TrainConfig))
+    e = dataclasses.asdict(load(ROOT / "configs/frozen/train_early_exit.yaml", TrainConfig))
+    assert {k: e[k] for k in c if c[k] != e[k]} == {"epochs": 1, "parent": "C", "exit_weights": {16: 1.0}}

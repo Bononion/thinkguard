@@ -1,0 +1,14 @@
+# E (#72): C's adapter continued with the early-exit loss at exit 16, weight 1.0, the pilot's choice
+# (reports/early_exit_pilot.md, protocol.md, Selection rules, Extension). 1 epoch from C, scored as L and C.
+mode: train_critique
+train_split: train
+eval_split: validation
+max_length: 2048  # protocol.md, Other choices
+lr: 2.0e-4  # protocol.md, Training
+epochs: 1  # protocol.md, Selection rules, Extension: Duration
+evals_per_epoch: 4  # protocol.md, Checkpoint selection
+microbatch: 8  # an A100, as C (the pilots' 1 x 32 was only for the L4)
+grad_accum: 4
+seed: 0
+parent: C
+exit_weights: {16: 1.0}
