@@ -1,10 +1,50 @@
-"""E-SSD vs E-AR token-ID correctness (#80): where two outputs of one row first differ, and the verdict on that
-mismatch from each decoding path's logits there (protocol.md, Selection rules, Extension: Decoder correctness).
+"""E-SSD vs E-AR token-ID correctness (#80): where two outputs of one row first differ, each decoding path's logits
+there (StepLogits, in a replay), and the verdict on that mismatch (protocol.md, Selection rules, Extension: Decoder
+correctness).
 """
 
 import math
 
+from transformers import LogitsProcessor
+
 TAU_STEPS = 4  # a near-tie's largest swing, in bf16 steps (protocol.md, Decoder correctness)
+
+
+def span(t):
+    """[first, last] value of a 1-D tensor, None for None."""
+    return None if t is None else [int(t[0]), int(t[-1])]
+
+
+class StepLogits(LogitsProcessor):
+    """Records row `row`'s float32 scores where the sequence has prompt_len + step tokens, the scores that pick
+    generated token `step`, in logits, and the forward that produced them in forward: its layers, cache_position and
+    row's position_ids as [first, last], row's attention mask as [length, ones], and the cache's length before it.
+    The last call at that length is kept: greedy makes one, and self-speculative decoding's last is the full model
+    verifying the accepted tokens; the draft and verifications of rejected drafts come before it. Changes nothing.
+    attach(model) registers the forward hook and returns its handle, to remove after generate.
+    """
+
+    def __init__(self, prompt_len, step, row=0):
+        self.length, self.row = prompt_len + step, row
+        self.logits = self.forward = self.latest = None
+
+    def attach(self, model):
+        base = model.get_base_model() if hasattr(model, "get_base_model") else model  # the draft calls it directly
+        return base.register_forward_pre_hook(self.hook, with_kwargs=True)
+
+    def hook(self, module, args, kwargs):
+        mask, positions, cache = kwargs.get("attention_mask"), kwargs.get("position_ids"), kwargs.get("past_key_values")
+        self.latest = {
+            "layers": module.config.num_hidden_layers, "cache_position": span(kwargs.get("cache_position")),
+            "position_ids": None if positions is None else span(positions[self.row]),
+            "mask": None if mask is None else [mask.shape[1], int(mask[self.row].sum())],
+            "cache_length": 0 if cache is None else cache.get_seq_length(),
+        }  # fmt: skip
+
+    def __call__(self, input_ids, scores):
+        if input_ids.shape[1] == self.length:
+            self.logits, self.forward = scores[self.row].float().cpu().clone(), self.latest
+        return scores
 
 
 def first_mismatch(a, b):

@@ -1,10 +1,12 @@
-"""thinkguard.evaluation.trace on hand-made token lists and logit rows (protocol.md, Decoder correctness)."""
+"""thinkguard.evaluation.trace on hand-made token lists and logit rows, and its recorder on the tiny model
+(conftest.py, 2 layers, float32)."""
 
 import pytest
 
 torch = pytest.importorskip("torch")
 
-from thinkguard.evaluation.trace import bf16_step, classify, first_mismatch  # noqa: E402
+from thinkguard.evaluation.generate import generate_batch  # noqa: E402
+from thinkguard.evaluation.trace import StepLogits, bf16_step, classify, first_mismatch  # noqa: E402
 
 
 @pytest.mark.parametrize(
@@ -42,3 +44,22 @@ def test_classify_reports_the_margins_and_a_replay_that_did_not_reproduce():
     assert (verdict["m_ar"], verdict["m_ssd"], verdict["swing"], verdict["tau"]) == (0.125, 0.125, 0.25, 0.5)
     assert verdict["top2_ar"] == [(1, 20.125), (2, 20.0)] and verdict["max_abs_diff"] == 0.125
     assert classify(1, 2, l_ar, l_ssd, reproduced=False)["kind"] == "not reproduced"
+
+
+def test_the_recorder_keeps_the_full_models_logits_under_self_speculative_decoding(model, prompts):
+    """Unforced, the 1-layer draft is rejected almost every step, so the traced length is also called by the draft and
+    by verifications of rejected drafts before the last, accepted verification."""
+    p, step, recorded = prompts[0], 5, []
+    for exit, k in ((None, None), (1, 3)):
+        recorder = StepLogits(len(p), step)
+        handle = recorder.attach(model)
+        try:
+            generate_batch(model, [p], "explanation", 12, exit, k, processors=[recorder])
+        finally:
+            handle.remove()
+        recorded.append(recorder)
+    greedy, ssd = recorded
+    assert torch.allclose(ssd.logits, greedy.logits, atol=1e-4)
+    assert ssd.forward["layers"] == greedy.forward["layers"] == 2  # the full model's, not the draft's
+    first, last = ssd.forward["cache_position"]
+    assert first <= len(p) + step - 1 <= last  # the input token whose logits pick generated token `step`
