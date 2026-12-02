@@ -254,3 +254,17 @@ def test_reproduction_table_rows_paper_columns_and_pairs():
     assert not any(line.startswith(("| E-AR |", "| B |")) for line in lines)  # E-AR is the extension's; B has no run
     assert [line for line in lines if " - " in line] == ["| toxicchat_0124_test | C - L | -4.0 | [-6.4, -1.6] |"]
     assert "### toxicchat_0124_test (paper F1 comparable: yes, inferred)" in lines
+
+
+def test_categories_table_summary_and_per_category_rows():
+    metrics = {"category_macro_f1": 0.623, "category_exact_match": 0.467, "per_category.self_harm.f1": 0.647,
+               "per_category.self_harm.support": 19.0}  # fmt: skip
+    scores = [{"run_id": f"{c}-run", "condition": c, "split": report.CATEGORY_SPLIT, "mode": m, "metric": k,
+               "value": str(v)} for c, m in (("C", "decision"), ("L", "decision"), ("R", "explanation"))
+              for k, v in metrics.items()]  # fmt: skip
+    targets = [{"benchmark": "beavertails_30k_test", "model": "ThinkGuard", "metric": m, "value": v,
+                "source": "Table 3 p.1"} for m, v in (("Macro F1", "77.5"), ("Accuracy", "81.6"))]  # fmt: skip
+    lines = report.categories(scores, targets).splitlines()
+    assert "| C | 62.3 | 46.7 | 77.5 | C-run |" in lines and "| L | 62.3 | 46.7 | - | L-run |" in lines
+    assert not any(line.startswith("| R |") for line in lines)  # an explanation run is not scored here
+    assert "| self_harm | 19 | 64.7 | 64.7 |" in lines

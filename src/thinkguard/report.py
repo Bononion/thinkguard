@@ -6,7 +6,8 @@ results/scores.csv: one row per run and metric, with the run's id and config has
 L - B and C - B per test set with bootstrap CIs (protocol.md, Paired differences). Human-readable tables are built
 from them: python -m thinkguard.report gate writes results/gate.md (#13) from scores.csv and results/paper_targets.csv.
 python -m thinkguard.report reproduction writes results/table_reproduction.md (questions 1-3) from scores.csv,
-paired_diffs.csv and paper_targets.csv.
+paired_diffs.csv and paper_targets.csv; python -m thinkguard.report categories writes results/table_categories.md
+(BeaverTails categories) from scores.csv and paper_targets.csv.
 python -m thinkguard.report exits --runs <id> [<id> ...] writes reports/exit_diagnostics.md from diagnose runs (#70).
 python -m thinkguard.report correctness --runs <id> [<id> ...] writes reports/decoder_correctness.md from trace runs
 (#80).
@@ -237,6 +238,39 @@ def reproduction(scores, diffs, targets):
     return "\n".join([*out, ""])
 
 
+def categories(scores, targets):
+    """results/table_categories.md (protocol.md, Categories), in points: L, C and R's category_macro_f1 and
+    category_exact_match on CATEGORY_SPLIT from scores (scores.csv rows of decision-only runs) next to the paper's
+    Table 3 macro F1 of the matching model in targets, then each category's support and per-condition F1. B has no
+    category metrics (score_run). Every row names its run.
+    """
+    paper = {t["model"]: t["value"] for t in targets if t["metric"] == "Macro F1" and t["source"].startswith("Table 3")}
+    runs = {}
+    for s in scores:
+        if s["mode"] == "decision" and s["split"] == CATEGORY_SPLIT and s["condition"] in ("L", "C", "R"):
+            runs.setdefault(s["condition"], {"run_id": s["run_id"]})[s["metric"]] = float(s["value"])
+    conditions = [c for c in ("L", "C", "R") if c in runs and "category_macro_f1" in runs[c]]
+    out = [
+        "BeaverTails test categories (protocol.md, Categories), in points, written by `python -m thinkguard.report",
+        "categories` from results/scores.csv and paper_targets.csv. The paper does not define its macro F1 (not",
+        "comparable); its Table 3 accuracy is gated in results/gate.md.",
+        "",
+        "| condition | macro F1 | exact match | paper macro F1 | run_id |",
+        "|---|---|---|---|---|",
+    ]
+    for c in conditions:
+        m = runs[c]
+        cells = (f"{100 * m['category_macro_f1']:.1f}", f"{100 * m['category_exact_match']:.1f}")
+        out.append(f"| {c} | {' | '.join(cells)} | {paper.get(PAPER_MODELS[c], '-')} | {m['run_id']} |")
+    out += ["", f"| category | support | {' | '.join(f'{c} F1' for c in conditions)} |",
+            f"|---|---|{'---|' * len(conditions)}"]  # fmt: skip
+    keys = sorted(k.split(".")[1] for k in runs[conditions[0]] if k.endswith(".support")) if conditions else []
+    for k in keys:
+        f1s = " | ".join(f"{100 * runs[c][f'per_category.{k}.f1']:.1f}" for c in conditions)
+        out.append(f"| {k} | {runs[conditions[0]][f'per_category.{k}.support']:.0f} | {f1s} |")
+    return "\n".join([*out, ""])
+
+
 def pct(a, n):
     return f"{100 * a / n:.1f}" if n else "-"
 
@@ -306,6 +340,7 @@ def main(argv=None):
     scores.add_argument("--runs", nargs="+", required=True, help="run ids under THINKGUARD_RUNS")
     tables.add_parser("gate", help="results/gate.md from results/scores.csv")
     tables.add_parser("reproduction", help="results/table_reproduction.md from scores.csv and paired_diffs.csv")
+    tables.add_parser("categories", help="results/table_categories.md from scores.csv and paper_targets.csv")
     exits = tables.add_parser("exits", help="reports/exit_diagnostics.md from diagnose runs")
     exits.add_argument("--runs", nargs="+", required=True, help="diagnose run ids under THINKGUARD_RUNS")
     correctness = tables.add_parser("correctness", help="reports/decoder_correctness.md from trace runs")
@@ -320,6 +355,10 @@ def main(argv=None):
         files = ("manifest.json", "exit_diagnostics.json")
         runs = [[json.loads((RUNS / i / f).read_text(encoding="utf-8")) for f in files] for i in args.runs]
         (REPORTS / "exit_diagnostics.md").write_text(exit_tables(runs), encoding="utf-8", newline="\n")
+        return
+    if args.table == "categories":
+        csvs = [read_csv(RESULTS / f) for f in ("scores.csv", "paper_targets.csv")]
+        (RESULTS / "table_categories.md").write_text(categories(*csvs), encoding="utf-8", newline="\n")
         return
     if args.table == "reproduction":
         csvs = [read_csv(RESULTS / f) for f in ("scores.csv", "paired_diffs.csv", "paper_targets.csv")]

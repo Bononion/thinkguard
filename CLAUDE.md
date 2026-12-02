@@ -40,6 +40,7 @@ uv run python -m thinkguard.evaluate --config configs/eval/smoke_R.yaml [--resum
 uv run python -m thinkguard.report scores --runs <id> [<id> ...]   # → results/scores.csv, no GPU
 uv run python -m thinkguard.report gate     # results/scores.csv → results/gate.md (R vs paper, #13)
 uv run python -m thinkguard.report reproduction   # → results/table_reproduction.md (questions 1-3, #19)
+uv run python -m thinkguard.report categories     # → results/table_categories.md (BeaverTails categories, #19)
 uv run python -m thinkguard.train --config configs/train/critique.yaml [--resume <run dir>]   # GPU host
 uv run python -m thinkguard.diagnose --condition C --predictions <validation predictions> --exits 8 16 24   # GPU host
 uv run python -m thinkguard.report exits --runs <diagnose id> [...]   # → reports/exit_diagnostics.md, no GPU
