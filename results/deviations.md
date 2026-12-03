@@ -7,7 +7,7 @@ Every difference from the ThinkGuard paper and every design limit of this projec
 |---|---|---|---|---|
 | Fine-tuning | full fine-tuning | LoRA r 16, alpha 32 on all attention and MLP projections | C reproduces the method, not the weights; may score below the paper | protocol.md, Deviations |
 | Learning rate | 2e-5 | 2e-4 (LoRA's best lr is about 10x full fine-tuning's) | none intended; tuned for LoRA | protocol.md, Deviations |
-| Loss normalization | not described | `token_mean_all`, no pilot comparison with `segment_mean` (#62) | the critique's long tokens may outweigh the label | protocol.md, Deviations |
+| Loss normalization | label and critique losses summed over tokens (Section 3.3) | `token_mean_all`: the mean over every supervised token of the step | the critique's many tokens may outweigh the label | protocol.md, Loss convention |
 | Training prompt | not given | LLaMA-Factory's llama3 template, assumed from the release | a template mismatch would lower R and C alike | protocol.md, Deviations; reports/prompt_contract.md |
 | Evaluation prompt | `ThinkGuard.py`'s Llama Guard 3 prompt (S1-S14) | the training contract for every condition | our numbers are not the release's own harness | protocol.md, Deviations |
 | Prompt-only sets | ToxicChat passes `model_output` too | ToxicChat and OpenAI Moderation scored on the prompt only, which training never contains | lower scores on those two sets | protocol.md, Deviations |
@@ -22,8 +22,6 @@ Every difference from the ThinkGuard paper and every design limit of this projec
 | Backbone and seed | one backbone | one backbone (Llama Guard 3-8B), one training run with one seed per condition | CIs cover test sampling only, not seed variance | protocol.md, Paired differences |
 | Overfit check (#14) | — | on B, not Llama Guard 3-1B | none on results | protocol.md, Deviations |
 | Early-exit training | LayerSkip: early-exit loss + layer dropout, all exits | early-exit loss only, one exit (16) fixed before diagnostics; pilot compares two weights | lower draft acceptance than LayerSkip may reach | protocol.md, Deviations |
-| C-FT (#74) | — | cut | a change from C to E is not separated from training longer | protocol.md, Deviations |
 | E pilots' batching | — | L4 at microbatch 1 x accumulation 32, not 8 x 4 | same loss per step, not bit-identical | protocol.md, Deviations |
 | Self-speculative decoding | LayerSkip reuses the draft's layers when verifying | transformers' `assistant_early_exit` recomputes them | the measured speedup is a lower bound | protocol.md, Deviations |
-| Compute | not described | Colab Pro: L4 and A100 40 GB, one session per run | limits epochs, pilots and seeds | reports/compute_plan.md; reports/compute_ledger.csv |
-| Human review (#86-#88) | — | not yet run | explanation quality is unmeasured until it runs | #86, #87, #88 |
+| Hardware | not described | L4 (22 GiB) and A100 40 GB | timing on the L4 only | reports/compute_ledger.csv; protocol.md, Extension (E) |

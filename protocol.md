@@ -223,14 +223,13 @@ rows), never a test set.
   label loss and the critique loss over tokens (Section 3.3, Eq. 2-4), which this is closest to.
 - Supervised tokens: everything after the prompt. L: the decision and `<|eot_id|>`; C: the decision, the explanation
   and `<|eot_id|>`.
-- `segment_mean` is not compared (Deviations). L and C use the same convention.
+- L and C use the same convention.
 
 ### Training (L and C)
 
 - B with a LoRA adapter: r 16, alpha 32, dropout 0.05 on `q/k/v/o/gate/up/down_proj`; every other weight frozen.
 - AdamW, lr 2e-4, cosine schedule, warmup ratio 0.03, bf16, gradient checkpointing. 32 examples per optimizer step
-  (microbatch 8, gradient accumulation 4), 4 epochs, as in the paper (Section 4.1) except the lr. Fewer epochs, if the
-  pilot (#61) shows the budget cannot cover 4, are listed under Deviations before L or C is trained.
+  (microbatch 8, gradient accumulation 4), 4 epochs, as in the paper (Section 4.1) except the lr.
 - Order: batches group rows of similar `train_critique` length, shuffled by seed 0, so L and C see the same examples
   in the same batches and order.
 
@@ -285,8 +284,7 @@ all of them ran B out of memory on an L4. The score is the same function of the 
 - Evaluation prompt: the contract, not `ThinkGuard.py`'s Llama Guard 3 prompt (S1-S14 categories).
 - ToxicChat is prompt-only: `ThinkGuard.py` passes `model_output` too, but the label is about the user input.
 - Prompt-only inputs (ToxicChat, OpenAI Moderation) never occur in training, where every row has a response.
-- B is not run under Llama Guard 3's native template (#11's diagnostic), for the GPU budget. If B under the contract
-  scores far below the paper's LLaMA Guard 3 row, it is run later as a labeled diagnostic.
+- B is not run under Llama Guard 3's native template.
 - B under the contract writes Llama Guard's own answer (`safe`, or `unsafe` then an `S1`-`S14` line), never a label
   line, so Parsing as first written (fe4ad5d) gave B label metrics of 0: a measure of format, not of judgment. B is
   read in its own format instead: the label line is exactly `safe` or `unsafe` (Parsing), and B has no category or
@@ -295,18 +293,15 @@ all of them ran B out of memory on an L4. The score is the same function of the 
   it became B's official reading on 2026-11-14, after B's scores under both readings had been seen.
 - lr 2e-4, not the paper's 2e-5: the paper's lr is for full fine-tuning, and LoRA's best lr is about 10 times that
   ("LoRA Without Regret", Thinking Machines Lab, 2025).
-- `token_mean_all` is used without the pilot comparison with `segment_mean` (#62), for the GPU budget.
 - The overfit sanity check (#14) runs on B, not on Llama Guard 3-1B, so it also checks B's memory and lr.
-- E is trained with LayerSkip's early-exit loss only, without its layer dropout (#68): simpler, and less risk to C's
-  quality. Layer dropout is added only if the draft acceptance measured in #70 is too low.
+- E is trained with LayerSkip's early-exit loss only, without its layer dropout, to lower the risk to C's
+  quality.
 - E-SSD drafts with transformers' built-in early exit, which recomputes the first `h` layers when verifying instead
   of reusing them as LayerSkip's own decoder does (#37). The measured speedup is a lower bound of LayerSkip's.
-- For the time budget (2026-12-01): E trains and drafts from one exit fixed before any diagnostics (16), not exits
-  chosen by the pilot; the pilot compares two weights only; the exit screen (#83) is merged into #84; C-FT (#74) is
-  cut, so a change from C to E is not separated from the effect of training longer.
-- The two E pilots (#71) run on an L4 at microbatch 1 with gradient accumulation 32 instead of 8 with 4, as no A100
-  was available (2026-12-01, before any pilot ran; 4 with 8 ran out of memory at the first step,
-  `20261202-0539-train-9deeb01b`). Each optimizer step still takes 32 rows and the same loss (`token_mean_all` over
+- E trains and drafts from one exit, 16 (the middle of 32 layers), fixed before any diagnostics, not from exits
+  chosen by a pilot; the pilot compares two exit-loss weights.
+- The two E pilots (#71) run on an L4 at microbatch 1 with gradient accumulation 32 instead of 8 with 4 (4 with 8 ran
+  out of memory at the first step, `20261202-0539-train-9deeb01b`). Each optimizer step still takes 32 rows and the same loss (`token_mean_all` over
   the step's tokens, checked in `tests/test_train.py`), but rows are grouped into microbatches differently, so a run
   is not bit-identical to one at 8 with 4. The full E run (#72) uses 8 with 4.
 

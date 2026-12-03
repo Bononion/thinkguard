@@ -1,4 +1,4 @@
-"""Training rows and batches (#56): an example in a train mode of the prompt contract as input_ids and labels.
+"""Training rows and batches: an example in a train mode of the prompt contract as input_ids and labels.
 
 Run from the repo root: python -m thinkguard.training.data --mode train_critique [--split smoke] [--n 2]
 Prints the first n rows of the split with their supervised tokens decoded, to check the masks by eye.

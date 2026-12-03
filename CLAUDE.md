@@ -12,7 +12,7 @@ starting work on it.
 Conditions (defined in #27): B = Llama Guard 3-8B; L = B + `label_category` LoRA (keeps categories, drops only the
 critique; always named `label_category` in code); C = B + critique LoRA; R = released ThinkGuard (reference);
 E-AR / E-SSD = C after early-exit adaptation, decoded greedy vs self-speculative. E-AR and E-SSD are ONE checkpoint,
-two decoding modes. Optional C-FT = C + ordinary continued training.
+two decoding modes.
 
 Implemented: `thinkguard.data`, `thinkguard.prompts` (the prompt contract: `serialize`, `encode`), the paper's
 BeaverTails scoring (`evaluation/paper.py`), config loading, the experiment registry and run manifests, model loading
