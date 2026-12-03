@@ -40,6 +40,7 @@ uv run python -m thinkguard.report scores --runs <id> [<id> ...]   # → results
 uv run python -m thinkguard.report gate     # results/scores.csv → results/gate.md (R vs paper, #13)
 uv run python -m thinkguard.report reproduction   # → results/table_reproduction.md (questions 1-3, #19)
 uv run python -m thinkguard.report categories     # → results/table_categories.md (BeaverTails categories, #19)
+uv run python -m thinkguard.report adaptation     # → results/table_adaptation.md (C vs E-AR, E-SSD, #85)
 uv run python -m thinkguard.report all            # every results/*.md built from results/*.csv (#93)
 uv run python -m thinkguard.train --config configs/train/critique.yaml [--resume <run dir>]   # GPU host
 uv run python -m thinkguard.diagnose --condition C --predictions <validation predictions> --exits 8 16 24   # GPU host

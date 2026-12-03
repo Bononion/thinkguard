@@ -281,3 +281,17 @@ def test_all_regenerates_the_committed_tables(tmp_path, monkeypatch, capsys):
     for out, _, _ in report.CSV_TABLES.values():
         committed = (ROOT / "results" / out).read_bytes().replace(b"\r\n", b"\n")  # a Windows checkout may add \r
         assert (tmp_path / out).read_bytes() == committed, out
+
+
+def test_adaptation_table_rows_and_the_e_ar_minus_c_pair():
+    metrics = dict(zip(report.REPRO_METRICS, (0.862, 0.869, 0.855, 0.862, 0.943), strict=True))
+    metrics |= {"coverage": 1.0, "lenient.coverage": 1.0}
+    scores = [{"run_id": f"{c}-run", "condition": c, "split": "test_wildguardtest", "mode": "decision", "metric": k,
+               "value": str(v)} for c in ("E-SSD", "L", "C", "E-AR") for k, v in metrics.items()]  # fmt: skip
+    diffs = [{"split": "test_wildguardtest", "a": a, "b": b, "metric": "lenient.unsafe_f1", "diff": "0.01",
+              "ci_low": "-0.005", "ci_high": "0.025"} for a, b in (("C", "L"), ("E-AR", "C"))]  # fmt: skip
+    lines = report.adaptation(scores, diffs).splitlines()
+    rows = [line.split(" | ")[0] for line in lines if line.startswith("| ") and line.endswith("-run |")]
+    assert rows == ["| C", "| E-AR", "| E-SSD"]  # in ADAPTED order; L is not part of question 4
+    assert "| C | 86.2 | 86.9 | 85.5 | 86.2 | 94.3 | 0.0 / 0.0 | C-run |" in lines
+    assert [line for line in lines if " - " in line] == ["| wildguardtest | E-AR - C | +1.0 | [-0.5, +2.5] |"]

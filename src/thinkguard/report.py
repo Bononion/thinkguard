@@ -7,7 +7,8 @@ L - B and C - B per test set with bootstrap CIs (protocol.md, Paired differences
 from them: python -m thinkguard.report gate writes results/gate.md (#13) from scores.csv and results/paper_targets.csv.
 python -m thinkguard.report reproduction writes results/table_reproduction.md (questions 1-3) from scores.csv,
 paired_diffs.csv and paper_targets.csv; python -m thinkguard.report categories writes results/table_categories.md
-(BeaverTails categories) from scores.csv and paper_targets.csv; python -m thinkguard.report all writes all three.
+(BeaverTails categories) from scores.csv and paper_targets.csv; python -m thinkguard.report adaptation
+writes results/table_adaptation.md (question 4). python -m thinkguard.report all writes every one of them.
 python -m thinkguard.report exits --runs <id> [<id> ...] writes reports/exit_diagnostics.md from diagnose runs (#70).
 python -m thinkguard.report correctness --runs <id> [<id> ...] writes reports/decoder_correctness.md from trace runs
 (#80).
@@ -38,6 +39,8 @@ DIFF_FIELDS = ("split", "a", "b", "metric", "diff", "ci_low", "ci_high", "resamp
 TOLERANCE = 2.0  # percentage points
 PAPER_MODELS = {"B": "LLaMA Guard 3", "L": "LLaMA Guard 3 + Label-only SFT", "C": "ThinkGuard", "R": "ThinkGuard"}
 REPRO_METRICS = ("lenient.unsafe_f1", "lenient.unsafe_precision", "lenient.unsafe_recall", "unsafe_f1", "unsafe_auprc")
+CELLS = ("F1", "precision", "recall", "strict F1", "AUPRC", "invalid % strict / lenient")  # metric_cells' columns
+ADAPTED = ("C", "E-AR", "E-SSD")  # protocol.md, Research question 4
 COMPARABLE = {  # is the paper's F1 our lenient unsafe F1? (reports/paper_protocol.md, Per benchmark)
     "beavertails_30k_test": "no, the paper's F1 also needs the right categories",
     "openai_moderation": "no, the paper's treatment of invalid outputs is unknown",
@@ -207,11 +210,7 @@ def reproduction(scores, diffs, targets):
     paper = {
         (t["benchmark"], t["model"], t["metric"]): t["value"] for t in targets if t["source"].startswith("Table 1 ")
     }
-    runs = {}
-    for s in scores:
-        if s["mode"] == "decision" and s["condition"] in PAPER_MODELS and s["split"].startswith("test_"):
-            run = runs.setdefault((s["split"].removeprefix("test_"), s["condition"]), {"run_id": s["run_id"]})
-            run[s["metric"]] = float(s["value"])
+    runs = test_runs(scores, PAPER_MODELS)
     out = [
         "Reproduction on the four test sets (protocol.md, Research questions 1-3), in points, written by",
         "`python -m thinkguard.report reproduction` from results/scores.csv, paired_diffs.csv and paper_targets.csv.",
@@ -224,18 +223,56 @@ def reproduction(scores, diffs, targets):
         for c, model in PAPER_MODELS.items():
             if (m := runs.get((b, c))) is None:
                 continue
-            cells = [f"{100 * m[k]:.1f}" for k in REPRO_METRICS]
-            cells.append(f"{100 * (1 - m['coverage']):.1f} / {100 * (1 - m['lenient.coverage']):.1f}")
-            cells += [paper.get((b, model, k), "-") for k in ("F1", "AUPRC")]
+            cells = [*metric_cells(m), *(paper.get((b, model, k), "-") for k in ("F1", "AUPRC"))]
             out.append(f"| {c} | {' | '.join(cells)} | {m['run_id']} |")
-    out += ["", "Paired differences of lenient unsafe F1, 95% cluster bootstrap CI (protocol.md, Paired differences):",
-            "", "| test set | difference | Δ | 95% CI |", "|---|---|---|---|"]  # fmt: skip
+    return "\n".join([*out, *diff_lines(diffs, PAIRS[:3]), ""])
+
+
+def adaptation(scores, diffs):
+    """results/table_adaptation.md (protocol.md, Research question 4), in points: per test set, C, E-AR and E-SSD's
+    metric_cells from scores (scores.csv rows of decision-only runs), then the E-AR - C rows of diffs (paired_diffs.csv)
+    with their 95% CIs. Every row names its run.
+    """
+    runs = test_runs(scores, ADAPTED)
+    out = [
+        "Early-exit adaptation on the four test sets (protocol.md, Research question 4), in points, written by",
+        "`python -m thinkguard.report adaptation` from results/scores.csv and paired_diffs.csv. F1, precision and",
+        "recall are lenient (the primary reading). E-SSD is E-AR's checkpoint decoded self-speculatively.",
+    ]
+    for b in sorted({b for b, _ in runs}):
+        out += ["", f"### {b}", "", f"| condition | {' | '.join(CELLS)} | run_id |", "|---" * (len(CELLS) + 2) + "|"]
+        out += [f"| {c} | {' | '.join(metric_cells(m))} | {m['run_id']} |" for c in ADAPTED if (m := runs.get((b, c)))]
+    return "\n".join([*out, *diff_lines(diffs, PAIRS[3:]), ""])
+
+
+def test_runs(scores, conditions):
+    """{(test set, condition): {"run_id": ..., metric: float}} of the decision-only test-split rows of scores
+    (scores.csv) whose condition is in conditions.
+    """
+    runs = {}
+    for s in scores:
+        if s["mode"] == "decision" and s["condition"] in conditions and s["split"].startswith("test_"):
+            run = runs.setdefault((s["split"].removeprefix("test_"), s["condition"]), {"run_id": s["run_id"]})
+            run[s["metric"]] = float(s["value"])
+    return runs
+
+
+def metric_cells(m):
+    """The CELLS of one test_runs value in points: REPRO_METRICS, then invalid % strict / lenient."""
+    cells = [f"{100 * m[k]:.1f}" for k in REPRO_METRICS]
+    return [*cells, f"{100 * (1 - m['coverage']):.1f} / {100 * (1 - m['lenient.coverage']):.1f}"]
+
+
+def diff_lines(diffs, pairs):
+    """Markdown lines of the lenient unsafe F1 rows of diffs (paired_diffs.csv) whose (a, b) is in pairs, in points."""
+    out = ["", "Paired differences of lenient unsafe F1, 95% cluster bootstrap CI (protocol.md, Paired differences):",
+           "", "| test set | difference | Δ | 95% CI |", "|---|---|---|---|"]  # fmt: skip
     for d in diffs:
-        if (d["a"], d["b"]) in PAIRS[:3] and d["metric"] == "lenient.unsafe_f1":
+        if (d["a"], d["b"]) in pairs and d["metric"] == "lenient.unsafe_f1":
             lo, hi = (100 * float(d[k]) for k in ("ci_low", "ci_high"))
             out.append(f"| {d['split'].removeprefix('test_')} | {d['a']} - {d['b']} | {100 * float(d['diff']):+.1f} | "
                        f"[{lo:+.1f}, {hi:+.1f}] |")  # fmt: skip
-    return "\n".join([*out, ""])
+    return out
 
 
 def categories(scores, targets):
@@ -337,6 +374,7 @@ CSV_TABLES = {  # table: (file under results/, builder, its inputs under results
     "gate": ("gate.md", gate, ("scores.csv", "paper_targets.csv")),
     "reproduction": ("table_reproduction.md", reproduction, ("scores.csv", "paired_diffs.csv", "paper_targets.csv")),
     "categories": ("table_categories.md", categories, ("scores.csv", "paper_targets.csv")),
+    "adaptation": ("table_adaptation.md", adaptation, ("scores.csv", "paired_diffs.csv")),
 }
 
 
