@@ -115,3 +115,11 @@ def test_frozen_test_configs_differ_from_rs_only_in_condition(split):
     configs = {c: dataclasses.asdict(load(ROOT / f"configs/frozen/{c}_test_{split}.yaml", EvalConfig)) for c in "RBLC"}
     for c in "BLC":
         assert {k for k in configs[c] if configs[c][k] != configs["R"][k]} == {"condition"}
+
+
+EVAL_CONFIGS = sorted([*(ROOT / "configs/eval").glob("*.yaml"), *(ROOT / "configs/frozen").glob("*_test_*.yaml")])
+
+
+@pytest.mark.parametrize("path", EVAL_CONFIGS, ids=lambda p: p.name)
+def test_every_committed_eval_config_loads(path):
+    load(path, EvalConfig)  # raises on an unknown key, condition or split, or E-SSD without exit and k

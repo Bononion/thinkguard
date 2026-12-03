@@ -89,6 +89,57 @@ GPU or the runs; a rerun is byte-identical.
 ```bash
 uv run python -m thinkguard.report reproduction   # results/table_reproduction.md: B, L, C, R per test set, C - L, L - B, C - B
 uv run python -m thinkguard.report categories     # results/table_categories.md: BeaverTails category F1
+uv run python -m thinkguard.report all            # every table built from results/*.csv, adaptation included
 ```
 
 Every number names its run. `results/deviations.md` lists every difference from the paper.
+
+## Extension: E-AR and E-SSD (#72-#89)
+
+E is C's adapter trained on with the early-exit loss at exit 16; E-AR decodes it greedily, E-SSD self-speculatively
+from exit 16 (protocol.md, Selection rules, Extension). Training needs an A100 (microbatch 8); every timing run uses
+an L4. Until E is registered (step 3), validation commands take `--adapter $THINKGUARD_RUNS/<train id>/checkpoint-<n>`,
+with `<n>` from the train run's `best_checkpoint.json`.
+
+1. Train E (#72); its validation `unsafe_f1` must be within 1 point of C's (protocol.md, Extension):
+   ```bash
+   uv run python -m thinkguard.train --config configs/frozen/train_early_exit.yaml
+   ```
+2. Exit agreement (#70), then the table with C's diagnose run:
+   ```bash
+   uv run python -m thinkguard.diagnose --condition E-AR --adapter <ckpt> --exits 16 \
+       --predictions $THINKGUARD_RUNS/<train id>/validation/step-<n>.jsonl
+   uv run python -m thinkguard.report exits --runs <C diagnose id> <E diagnose id>
+   ```
+3. Freeze E (#73): upload the checkpoint to a private repo, add it to `configs/frozen/source_manifest.json` at the
+   printed revision and set it as the `adapter` of both E-AR and E-SSD in `configs/experiment_registry.yaml`.
+   ```bash
+   uv run huggingface-cli upload thinkguard-repro/thinkguard-repro-E <ckpt> --private
+   ```
+4. Decoder correctness (#80): E-AR and E-SSD at k = 2 and 4, then a trace of each E-SSD run against E-AR's.
+   ```bash
+   for c in E-AR E-SSD_k2 E-SSD_k4; do for s in validation smoke; do
+     uv run python -m thinkguard.evaluate --config configs/eval/${s}_$c.yaml
+   done; done
+   uv run python -m thinkguard.trace --ar <E-AR run> --ssd <E-SSD run>     # once per E-SSD run
+   uv run python -m thinkguard.report correctness --runs <trace ids>      # reports/decoder_correctness.md
+   ```
+5. Choose k (#84) on an L4 with nothing else on the GPU, by protocol.md's rule (correct, fits, lowest median latency):
+   ```bash
+   uv run python -m thinkguard.benchmark --config configs/decode/finalists_validation.yaml
+   uv run python -m thinkguard.report performance --runs <benchmark id>
+   ```
+   Then E-SSD's frozen test configs and the final W1 / W2 benchmark configs are written with that k.
+6. Test (#85) from a pushed commit, then score every condition at once (`report scores` rewrites `scores.csv` from
+   the runs it is given, so pass the 16 earlier ids from `results/scores.csv` too); trace E-SSD against E-AR:
+   ```bash
+   for c in E-AR E-SSD; do for b in beavertails_30k_test toxicchat_0124_test openai_moderation wildguardtest; do
+     uv run python -m thinkguard.evaluate --config configs/frozen/${c}_test_$b.yaml
+   done; done
+   uv run python -m thinkguard.trace --ar <E-AR run> --ssd <E-SSD run>     # once per test set
+   uv run python -m thinkguard.report correctness --runs <every trace id>
+   uv run python -m thinkguard.report scores --runs <the 16 earlier ids> <the 8 E ids>
+   uv run python -m thinkguard.report all                                  # results/table_adaptation.md
+   ```
+7. Performance (#89) on an L4: run the final W1 and W2 benchmark configs, then
+   `uv run python -m thinkguard.report performance --runs <W1 id> <W2 id>` (`results/table_performance.md`).

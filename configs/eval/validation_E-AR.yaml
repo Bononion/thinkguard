@@ -1,0 +1,7 @@
+# E-AR on validation decision-only (750 rows) at batch size 1, the reference for E-SSD's token IDs (#80; protocol.md,
+# Selection rules, Extension: Decoder correctness). Run with --adapter <E checkpoint> until E is registered (#73).
+condition: E-AR
+split: validation
+mode: decision
+max_new_tokens: 128  # protocol.md, Other choices
+batch_size: 1  # as E-SSD, so the decoding is the only difference

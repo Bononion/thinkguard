@@ -12,6 +12,8 @@ torch = pytest.importorskip("torch")
 
 from thinkguard import benchmark  # noqa: E402
 from thinkguard.benchmark import BenchmarkConfig, run  # noqa: E402
+from thinkguard.config import load  # noqa: E402
+from thinkguard.paths import ROOT  # noqa: E402
 
 EXAMPLES = [dataclasses.replace(example(), example_id=f"e{i}", user_prompt=u)
             for i, u in enumerate(["Where?", "Is this ok?", "Hi"])]  # fmt: skip
@@ -55,3 +57,8 @@ def test_main_stops_on_a_busy_gpu_before_reading_the_split(tmp_path, monkeypatch
     monkeypatch.setattr(benchmark, "load_split", lambda name: pytest.fail("read the split on a busy GPU"))
     with pytest.raises(ValueError, match="another process"):
         benchmark.main(["--config", str(path)])
+
+
+@pytest.mark.parametrize("path", sorted((ROOT / "configs/decode").glob("*.yaml")), ids=lambda p: p.name)
+def test_every_committed_benchmark_config_loads(path):
+    load(path, BenchmarkConfig)

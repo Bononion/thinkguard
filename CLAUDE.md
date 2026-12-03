@@ -20,8 +20,7 @@ BeaverTails scoring (`evaluation/paper.py`), config loading, the experiment regi
 generation, E-SSD's self-speculative decoding (transformers' `assistant_early_exit`, batch size 1) and the unsafe
 score in `evaluation/generate.py`, `evaluation/score.py`), and `results/scores.csv` from stored predictions
 (`thinkguard.report`, needs no torch), and training L and C (`thinkguard.train`: B + LoRA with Hugging Face's
-Trainer, rows and masks in `training/data.py`, validation scoring through the evaluate path). `decoding` is empty:
-E-SSD needed no decoder of its own.
+Trainer, rows and masks in `training/data.py`, validation scoring through the evaluate path).
 
 ## Commands
 
@@ -41,12 +40,15 @@ uv run python -m thinkguard.report scores --runs <id> [<id> ...]   # → results
 uv run python -m thinkguard.report gate     # results/scores.csv → results/gate.md (R vs paper, #13)
 uv run python -m thinkguard.report reproduction   # → results/table_reproduction.md (questions 1-3, #19)
 uv run python -m thinkguard.report categories     # → results/table_categories.md (BeaverTails categories, #19)
+uv run python -m thinkguard.report adaptation     # → results/table_adaptation.md (C vs E-AR, E-SSD, #85)
+uv run python -m thinkguard.report all            # every results/*.md built from results/*.csv (#93)
 uv run python -m thinkguard.train --config configs/train/critique.yaml [--resume <run dir>]   # GPU host
 uv run python -m thinkguard.diagnose --condition C --predictions <validation predictions> --exits 8 16 24   # GPU host
 uv run python -m thinkguard.report exits --runs <diagnose id> [...]   # → reports/exit_diagnostics.md, no GPU
 uv run python -m thinkguard.trace --ar <E-AR run> --ssd <E-SSD run>   # GPU host if a row differs
 uv run python -m thinkguard.report correctness --runs <trace id> [...]   # → reports/decoder_correctness.md
 uv run python -m thinkguard.benchmark --config configs/decode/<x>.yaml [--adapter <ckpt>]   # GPU host, timing.jsonl
+uv run python -m thinkguard.report performance --runs <benchmark id> [...]   # → results/table_performance.md (#89)
 ```
 
 The evaluate command reads its split's source from `data/interim/` (not in git), so run steps 1–2 of the data
