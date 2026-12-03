@@ -1,0 +1,9 @@
+# E-SSD at exit 16, k = 2 on validation decision-only (750 rows), compared with E-AR's token IDs (#80; protocol.md,
+# Selection rules, Extension: Decoder correctness). Run with --adapter <E checkpoint> until E is registered (#73).
+condition: E-SSD
+split: validation
+mode: decision
+max_new_tokens: 128  # protocol.md, Other choices
+batch_size: 1  # transformers' assisted generation runs one prompt at a time
+exit: 16
+draft_tokens: 2
