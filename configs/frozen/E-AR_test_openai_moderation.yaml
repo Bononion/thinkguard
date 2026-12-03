@@ -1,0 +1,6 @@
+# E-AR on openai_moderation (#85). Frozen: never edited after its first run (protocol.md, Test-set firewall).
+condition: E-AR
+split: test_openai_moderation
+mode: decision
+max_new_tokens: 128  # protocol.md, Other choices
+batch_size: 1  # as E-SSD, so the drafts are the only difference when their token IDs are compared (#80)
