@@ -1,0 +1,12 @@
+# Finalist timing (#84; protocol.md, Selection rules, Extension: Draft length k and Timing): E-AR (greedy) and E-SSD at
+# exit 16 with k = 2 and 4 on validation decision-only (W1, 750 rows), batch size 1, on an L4.
+# Run with --adapter <E checkpoint> until E is registered (#73).
+condition: E-SSD  # E-AR and E-SSD load the same checkpoint
+split: validation
+mode: decision
+max_new_tokens: 128  # protocol.md, Other choices
+exit: 16
+draft_tokens: [null, 2, 4]  # null = greedy (E-AR)
+repeats: 2
+warmup: 8
+seed: 0
