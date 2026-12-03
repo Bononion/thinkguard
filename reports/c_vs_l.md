@@ -105,13 +105,11 @@ On OpenAI Moderation, counting invalid outputs as right gives C 71.9, L 71.4: th
 ## 4. Not tested
 
 - "Without a response, C leans unsafe" fits the pattern above (ToxicChat and OpenAI Moderation are prompt-only, and
-  every training row has a response; protocol.md, Deviations), but it is not tested. A validation probe (each
-  validation row scored with and without its response, for B, L and C) was written and not run.
+  every training row has a response; protocol.md, Deviations), but it is not tested.
 - The paper's code (`ThinkGuard.py`) gives ToxicChat its `model_output` as the response (protocol.md, Deviations);
   we score ToxicChat prompt-only. This may be why the paper finds ThinkGuard 7.5 points above label-only on
   ToxicChat. Not tested.
-- LoRA r16, not full fine-tuning: R (full fine-tuning on the same data) has a 5.8% false-alarm rate on ToxicChat. A
-  rank-64 retrain of L and C is an optional extra, not planned.
+- LoRA r16, not full fine-tuning: R (full fine-tuning on the same data) has a 5.8% false-alarm rate on ToxicChat.
 
 ## Decision
 
