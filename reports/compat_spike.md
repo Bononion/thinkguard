@@ -101,3 +101,21 @@ Notes:
   sequences much longer than this are unlikely to fit without gradient checkpointing; the GPU for L and C training is
   chosen in #61.
 - The same critique row 0 prompt is 171 tokens with the 1B tokenizer and 170 with the 8B one.
+
+## Reuse map (#38)
+
+What each component comes from, at the pins in `uv.lock` (`uv sync --locked --group gpu`, the environment above).
+LayerSkip's own code (`self_speculation/` at `494752e`) is not used.
+
+| Component | Source | Changes | Evidence |
+|---|---|---|---|
+| Loading | transformers `AutoModelForCausalLM`, bf16; ours `thinkguard.models` (registry entry → base + adapter) | none to transformers | B load (#34) |
+| LoRA | PEFT `LoraConfig` / `get_peft_model`, r 16 on the 7 projections | none | LoRA (#35): only LoRA trains, reload is bit-identical |
+| Training | transformers `Trainer`; ours `thinkguard.train` (`compute_loss` for the early-exit loss) | the loss only | #35; `tests/test_early_exit.py` |
+| Exit projection | ours `thinkguard.models.exits`: the model's final norm + shared LM head on `hidden_states[h]` | none to transformers; the last element of `hidden_states` is already after the norm in 4.57.1, so it is not normed again | #36: the last exit equals the logits, exit h equals the model cut at h, an exit loss trains only the LoRA below it (`tests/test_exits.py`) |
+| AR decoder | transformers `generate`, greedy, batched; ours `thinkguard.evaluation.generate` | none | B load (#34); every evaluate run |
+| SSD decoder | transformers `generate(assistant_early_exit=h)` (`EarlyExitCandidateGenerator`) | none; batch size 1, and verification recomputes the first h layers (protocol.md, Deviations) | #37 (decided 2026-11-14 from the source; token IDs checked in #80) |
+| Timing | ours `thinkguard.benchmark`: one record per request, aggregated by `report` | not from upstream | #82 |
+
+Attention backend: `sdpa`, which transformers 4.57.1 picks by default (`attn_implementation` in the B load table).
+flash-attn is not installed. Every timing record stores the backend it ran with (`thinkguard.benchmark`).
