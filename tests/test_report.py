@@ -5,6 +5,7 @@ scores command (byte-identical CSV, one run per condition, split and mode, no to
 import csv
 import io
 import json
+import shutil
 import subprocess
 import sys
 from dataclasses import replace
@@ -13,6 +14,7 @@ import pytest
 from test_prompts import example
 
 from thinkguard import report
+from thinkguard.paths import ROOT
 from thinkguard.report import score_run
 
 UNSAFE = "- Safety Assessment: unsafe"
@@ -268,3 +270,14 @@ def test_categories_table_summary_and_per_category_rows():
     assert "| C | 62.3 | 46.7 | 77.5 | C-run |" in lines and "| L | 62.3 | 46.7 | - | L-run |" in lines
     assert not any(line.startswith("| R |") for line in lines)  # an explanation run is not scored here
     assert "| self_harm | 19 | 64.7 | 64.7 |" in lines
+
+
+def test_all_regenerates_the_committed_tables(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(report, "RESULTS", tmp_path)
+    for name in ("scores.csv", "paired_diffs.csv", "paper_targets.csv"):
+        shutil.copy(ROOT / "results" / name, tmp_path / name)
+    report.main(["all"])
+    assert capsys.readouterr().out == "PASS\n"
+    for out, _, _ in report.CSV_TABLES.values():
+        committed = (ROOT / "results" / out).read_bytes().replace(b"\r\n", b"\n")  # a Windows checkout may add \r
+        assert (tmp_path / out).read_bytes() == committed, out

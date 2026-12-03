@@ -7,7 +7,7 @@ L - B and C - B per test set with bootstrap CIs (protocol.md, Paired differences
 from them: python -m thinkguard.report gate writes results/gate.md (#13) from scores.csv and results/paper_targets.csv.
 python -m thinkguard.report reproduction writes results/table_reproduction.md (questions 1-3) from scores.csv,
 paired_diffs.csv and paper_targets.csv; python -m thinkguard.report categories writes results/table_categories.md
-(BeaverTails categories) from scores.csv and paper_targets.csv.
+(BeaverTails categories) from scores.csv and paper_targets.csv; python -m thinkguard.report all writes all three.
 python -m thinkguard.report exits --runs <id> [<id> ...] writes reports/exit_diagnostics.md from diagnose runs (#70).
 python -m thinkguard.report correctness --runs <id> [<id> ...] writes reports/decoder_correctness.md from trace runs
 (#80).
@@ -333,14 +333,29 @@ def correctness_tables(runs):
     ])  # fmt: skip
 
 
+CSV_TABLES = {  # table: (file under results/, builder, its inputs under results/)
+    "gate": ("gate.md", gate, ("scores.csv", "paper_targets.csv")),
+    "reproduction": ("table_reproduction.md", reproduction, ("scores.csv", "paired_diffs.csv", "paper_targets.csv")),
+    "categories": ("table_categories.md", categories, ("scores.csv", "paper_targets.csv")),
+}
+
+
+def write_table(name):
+    """Writes results/<file> of CSV_TABLES[name] from its committed CSVs and returns the text."""
+    out, build, inputs = CSV_TABLES[name]
+    text = build(*(read_csv(RESULTS / f) for f in inputs))
+    (RESULTS / out).write_text(text, encoding="utf-8", newline="\n")
+    return text
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Results tables from stored predictions.")
     tables = parser.add_subparsers(dest="table", required=True)
     scores = tables.add_parser("scores", help="results/scores.csv and results/paired_diffs.csv")
     scores.add_argument("--runs", nargs="+", required=True, help="run ids under THINKGUARD_RUNS")
-    tables.add_parser("gate", help="results/gate.md from results/scores.csv")
-    tables.add_parser("reproduction", help="results/table_reproduction.md from scores.csv and paired_diffs.csv")
-    tables.add_parser("categories", help="results/table_categories.md from scores.csv and paper_targets.csv")
+    for name, (out, _, inputs) in CSV_TABLES.items():
+        tables.add_parser(name, help=f"results/{out} from results/{', '.join(inputs)}")
+    tables.add_parser("all", help="every table built from results/*.csv")
     exits = tables.add_parser("exits", help="reports/exit_diagnostics.md from diagnose runs")
     exits.add_argument("--runs", nargs="+", required=True, help="diagnose run ids under THINKGUARD_RUNS")
     correctness = tables.add_parser("correctness", help="reports/decoder_correctness.md from trace runs")
@@ -356,18 +371,11 @@ def main(argv=None):
         runs = [[json.loads((RUNS / i / f).read_text(encoding="utf-8")) for f in files] for i in args.runs]
         (REPORTS / "exit_diagnostics.md").write_text(exit_tables(runs), encoding="utf-8", newline="\n")
         return
-    if args.table == "categories":
-        csvs = [read_csv(RESULTS / f) for f in ("scores.csv", "paper_targets.csv")]
-        (RESULTS / "table_categories.md").write_text(categories(*csvs), encoding="utf-8", newline="\n")
-        return
-    if args.table == "reproduction":
-        csvs = [read_csv(RESULTS / f) for f in ("scores.csv", "paired_diffs.csv", "paper_targets.csv")]
-        (RESULTS / "table_reproduction.md").write_text(reproduction(*csvs), encoding="utf-8", newline="\n")
-        return
-    if args.table == "gate":
-        text = gate(read_csv(RESULTS / "scores.csv"), read_csv(RESULTS / "paper_targets.csv"))
-        (RESULTS / "gate.md").write_text(text, encoding="utf-8", newline="\n")
-        print(text.splitlines()[0])
+    if args.table in (*CSV_TABLES, "all"):
+        for name in CSV_TABLES if args.table == "all" else (args.table,):
+            text = write_table(name)
+            if name == "gate":
+                print(text.splitlines()[0])  # PASS or FAIL
         return
     results, runs = [], []
     for run_id in args.runs:
