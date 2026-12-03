@@ -10,6 +10,8 @@ paired_diffs.csv and paper_targets.csv; python -m thinkguard.report categories w
 (BeaverTails categories) from scores.csv and paper_targets.csv; python -m thinkguard.report adaptation
 writes results/table_adaptation.md (question 4). python -m thinkguard.report all writes every one of them.
 python -m thinkguard.report exits --runs <id> [<id> ...] writes reports/exit_diagnostics.md from diagnose runs (#70).
+python -m thinkguard.report performance --runs <id> [<id> ...] writes results/table_performance.md from benchmark
+runs (#89).
 python -m thinkguard.report correctness --runs <id> [<id> ...] writes reports/decoder_correctness.md from trace runs
 (#80).
 """
@@ -19,6 +21,7 @@ import csv
 import json
 from collections import Counter
 from pathlib import Path
+from statistics import median, quantiles
 
 from thinkguard.data.manifest import load_split
 from thinkguard.evaluation.bootstrap import RESAMPLES, SEED, paired_diff
@@ -308,6 +311,62 @@ def categories(scores, targets):
     return "\n".join([*out, ""])
 
 
+WORKLOADS = {"decision": "W1", "explanation": "W2"}  # protocol.md, Selection rules, Extension: Timing
+PERF = ("decoder", "requests", "e2e p50", "e2e p95", "model p50", "model p95", "speedup e2e", "speedup model",
+        "tokens/s", "peak allocated GiB", "peak reserved GiB", "increment GiB", "acceptance %", "tokens / full forward",
+        "rejected")  # fmt: skip
+
+
+def performance(runs):
+    """results/table_performance.md (protocol.md, Selection rules, Extension: Timing) from benchmark runs
+    [(manifest, timing.jsonl records)], in order: per run, its workload, rows, repeats, GPU, attention and packages,
+    then one perf_row per decoder of its config.
+    """
+    out = [
+        "E-AR (greedy) vs E-SSD on one checkpoint (protocol.md, Selection rules, Extension: Timing), written",
+        "by `python -m thinkguard.report performance` from benchmark runs' timing.jsonl. Times in ms; p50 / p95 over",
+        "every (row, repeat) pooled (statistics.median, statistics.quantiles inclusive); speedup = greedy's total",
+        "time / the decoder's; tokens/s = total kept tokens / total model time; acceptance and rejected on the kept",
+        "tokens.",
+    ]
+    for manifest, records in runs:
+        c, env = manifest["config"], manifest["environment"]
+        rows, attention = len({r["example_id"] for r in records}), ", ".join(sorted({r["attention"] for r in records}))
+        by = {k: [r for r in records if r["draft_tokens"] == k] for k in c["draft_tokens"]}
+        out += ["", f"### {WORKLOADS[c['mode']]}: {c['split']} {c['mode']}, {rows} rows x {c['repeats']} repeats", "",
+                f"Run {manifest['run_id']}; GPU {env['gpu']}; attention {attention}; torch {env['torch']}, "
+                f"transformers {env['transformers']}.", "", f"| {' | '.join(PERF)} |",
+                "|---" * len(PERF) + "|"]  # fmt: skip
+        out += [perf_row(k, rs, by.get(None)) for k, rs in by.items()]
+    return "\n".join([*out, ""])
+
+
+def perf_row(k, records, greedy):
+    """One decoder's PERF cells, as a markdown row, from its timing records; greedy's records (None if the run has no
+    greedy decoder) give the speedups. Memory is "-" off CUDA, acceptance "-" without drafts.
+    """
+    times = {x: [r[x] for r in records] for x in ("e2e_ms", "model_ms")}
+    tokens, full, drafted = (sum(r[x] for r in records) for x in ("tokens", "forwards_full", "forwards_draft"))
+    cells = ["greedy (E-AR)" if k is None else f"E-SSD k={k}", str(len(records))]
+    for x in times.values():
+        cells += [f"{median(x):.0f}", f"{quantiles(x, n=20, method='inclusive')[18]:.0f}"]
+    for x in times:
+        cells.append(f"{sum(r[x] for r in greedy) / sum(times[x]):.2f}" if greedy else "-")
+    cells.append(f"{1000 * tokens / sum(times['model_ms']):.1f}")
+    if records[0]["peak_allocated"] is None:
+        cells += ["-"] * 3
+    else:
+        gib = [max(r[x] for r in records) / 2**30 for x in ("peak_allocated", "peak_reserved")]
+        gib.append(max(r["peak_allocated"] - r["allocated"] for r in records) / 2**30)
+        cells += [f"{g:.2f}" for g in gib]
+    if drafted:
+        accepted = tokens - full
+        cells += [f"{100 * accepted / drafted:.1f}", f"{tokens / full:.2f}", str(drafted - accepted)]
+    else:
+        cells += ["-"] * 3
+    return f"| {' | '.join(cells)} |"
+
+
 def pct(a, n):
     return f"{100 * a / n:.1f}" if n else "-"
 
@@ -396,9 +455,19 @@ def main(argv=None):
     tables.add_parser("all", help="every table built from results/*.csv")
     exits = tables.add_parser("exits", help="reports/exit_diagnostics.md from diagnose runs")
     exits.add_argument("--runs", nargs="+", required=True, help="diagnose run ids under THINKGUARD_RUNS")
+    performance_ = tables.add_parser("performance", help="results/table_performance.md from benchmark runs")
+    performance_.add_argument("--runs", nargs="+", required=True, help="benchmark run ids under THINKGUARD_RUNS")
     correctness = tables.add_parser("correctness", help="reports/decoder_correctness.md from trace runs")
     correctness.add_argument("--runs", nargs="+", required=True, help="trace run ids under THINKGUARD_RUNS")
     args = parser.parse_args(argv)
+    if args.table == "performance":
+        runs = []
+        for i in args.runs:
+            manifest = json.loads((RUNS / i / "manifest.json").read_text(encoding="utf-8"))
+            lines = (RUNS / i / "timing.jsonl").read_text(encoding="utf-8").splitlines()
+            runs.append((manifest, [json.loads(x) for x in lines]))
+        (RESULTS / "table_performance.md").write_text(performance(runs), encoding="utf-8", newline="\n")
+        return
     if args.table == "correctness":
         files = ("manifest.json", "mismatches.json")
         runs = [[json.loads((RUNS / i / f).read_text(encoding="utf-8")) for f in files] for i in args.runs]

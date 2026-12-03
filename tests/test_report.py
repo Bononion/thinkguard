@@ -295,3 +295,20 @@ def test_adaptation_table_rows_and_the_e_ar_minus_c_pair():
     assert rows == ["| C", "| E-AR", "| E-SSD"]  # in ADAPTED order; L is not part of question 4
     assert "| C | 86.2 | 86.9 | 85.5 | 86.2 | 94.3 | 0.0 / 0.0 | C-run |" in lines
     assert [line for line in lines if " - " in line] == ["| wildguardtest | E-AR - C | +1.0 | [-0.5, +2.5] |"]
+
+
+def test_performance_rows_speedup_memory_and_acceptance():
+    manifest = {"run_id": "bench", "config": {"split": "validation", "mode": "decision", "repeats": 2,
+                "draft_tokens": [None, 2]}, "environment": {"gpu": "NVIDIA L4", "torch": "2.8.0",
+                "transformers": "4.57.1"}}  # fmt: skip
+    gib = 2**30
+    timing = {None: (100, 80, 10, 0), 2: (50, 40, 4, 8)}  # e2e_ms, model_ms, forwards_full, forwards_draft
+    records = [{"example_id": e, "repeat": r, "attention": "sdpa", "draft_tokens": k, "e2e_ms": t[0], "model_ms": t[1],
+                "tokens": 10, "forwards_full": t[2], "forwards_draft": t[3], "allocated": gib,
+                "peak_allocated": 2 * gib, "peak_reserved": 3 * gib}
+               for e in ("a", "b") for r in (0, 1) for k, t in timing.items()]  # fmt: skip
+    lines = report.performance([(manifest, records)]).splitlines()
+    assert "### W1: validation decision, 2 rows x 2 repeats" in lines
+    assert "| greedy (E-AR) | 4 | 100 | 100 | 80 | 80 | 1.00 | 1.00 | 125.0 | 2.00 | 3.00 | 1.00 | - | - | - |" in lines
+    # E-SSD: 40 tokens from 16 full forwards and 32 drafts: 24 drafts accepted (75%), 8 rejected
+    assert "| E-SSD k=2 | 4 | 50 | 50 | 40 | 40 | 2.00 | 2.00 | 250.0 | 2.00 | 3.00 | 1.00 | 75.0 | 2.50 | 8 |" in lines
