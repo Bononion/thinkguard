@@ -80,3 +80,15 @@ for c in B L C; do for b in beavertails_30k_test toxicchat_0124_test openai_mode
 done; done
 uv run python -m thinkguard.report scores --runs <the 12 ids> <R's 4 ids from results/gate.md>
 ```
+
+## Reproduction tables (#19, #94)
+
+From the committed `results/scores.csv` (and `results/paired_diffs.csv`, which `report scores` also writes), without a
+GPU or the runs; a rerun is byte-identical.
+
+```bash
+uv run python -m thinkguard.report reproduction   # results/table_reproduction.md: B, L, C, R per test set, C - L, L - B, C - B
+uv run python -m thinkguard.report categories     # results/table_categories.md: BeaverTails category F1
+```
+
+Every number names its run. `results/deviations.md` lists every difference from the paper.
