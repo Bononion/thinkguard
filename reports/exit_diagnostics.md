@@ -13,6 +13,7 @@ Teacher-forced agreement %: the exit's top-1 equals the full model's, on the exa
 | E-AR (20261202-0615-train-7a7266db/checkpoint-32) | 8 | 1.9 | 1.6 | 0.0 | 1.6 |
 | E-AR (20261202-0615-train-7a7266db/checkpoint-32) | 16 | 67.5 | 44.6 | 0.7 | 45.5 |
 | E-AR (20261202-0615-train-7a7266db/checkpoint-32) | 24 | 35.2 | 46.4 | 0.0 | 45.7 |
+| E-AR (20261204-0802-train-38c886d2/checkpoint-445) | 16 | 99.1 | 78.4 | 97.9 | 79.4 |
 
 Drafting replayed on the checkpoint's own greedy outputs: acceptance % and tokens per full-model step.
 
@@ -27,9 +28,11 @@ Drafting replayed on the checkpoint's own greedy outputs: acceptance % and token
 | E-AR (20261202-0615-train-7a7266db/checkpoint-32) | 8 | 0.8 | 1.02 | 0.4 | 1.02 |
 | E-AR (20261202-0615-train-7a7266db/checkpoint-32) | 16 | 56.7 | 2.12 | 41.4 | 2.60 |
 | E-AR (20261202-0615-train-7a7266db/checkpoint-32) | 24 | 19.7 | 1.38 | 12.0 | 1.43 |
+| E-AR (20261204-0802-train-38c886d2/checkpoint-445) | 16 | 94.6 | 2.86 | 95.6 | 4.77 |
 
 | checkpoint | run_id |
 |---|---|
 | C | 20261202-0528-diagnose-595171df |
 | E-AR (20261202-0547-train-ad257944/checkpoint-32) | 20261202-0608-diagnose-b10ed552 |
 | E-AR (20261202-0615-train-7a7266db/checkpoint-32) | 20261202-0635-diagnose-80e4afd3 |
+| E-AR (20261204-0802-train-38c886d2/checkpoint-445) | 20261204-0942-diagnose-51387288 |
