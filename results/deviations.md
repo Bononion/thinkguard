@@ -24,4 +24,4 @@ Every difference from the ThinkGuard paper and every design limit of this projec
 | Early-exit training | LayerSkip: early-exit loss + layer dropout, all exits | early-exit loss only, one exit (16) fixed before diagnostics; pilot compares two weights | lower draft acceptance than LayerSkip may reach | protocol.md, Deviations |
 | E pilots' batching | — | L4 at microbatch 1 x accumulation 32, not 8 x 4 | same loss per step, not bit-identical | protocol.md, Deviations |
 | Self-speculative decoding | LayerSkip reuses the draft's layers when verifying | transformers' `assistant_early_exit` recomputes them | the measured speedup is a lower bound | protocol.md, Deviations |
-| Hardware | not described | L4 (22 GiB) and A100 40 GB | timing on the L4 only | reports/compute_ledger.csv; protocol.md, Extension (E) |
+| Hardware | not described | L4 (22 GiB) and A100 40 GB | timing on one GPU type (A100 40 GB, else L4) | reports/compute_ledger.csv; protocol.md, Extension (E) |

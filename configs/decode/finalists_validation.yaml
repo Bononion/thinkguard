@@ -1,5 +1,5 @@
 # Finalist timing (#84; protocol.md, Selection rules, Extension: Draft length k and Timing): E-AR (greedy) and E-SSD at
-# exit 16 with k = 2 and 4 on validation decision-only (W1, 750 rows), batch size 1, on an L4.
+# exit 16 with k = 2 and 4 on validation decision-only (W1, 750 rows), batch size 1, on the timing GPU.
 # Run with --adapter <E checkpoint> until E is registered (#73).
 condition: E-SSD  # E-AR and E-SSD load the same checkpoint
 split: validation
