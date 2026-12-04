@@ -105,16 +105,17 @@ with `<n>` from the train run's `best_checkpoint.json`.
    ```bash
    uv run python -m thinkguard.train --config configs/frozen/train_early_exit.yaml
    ```
-2. Exit agreement (#70), then the table with C's diagnose run:
+2. Exit agreement (#70), then the table with C's and the pilots' diagnose runs (`reports/early_exit_pilot.md`):
    ```bash
    uv run python -m thinkguard.diagnose --condition E-AR --adapter <ckpt> --exits 16 \
        --predictions $THINKGUARD_RUNS/<train id>/validation/step-<n>.jsonl
-   uv run python -m thinkguard.report exits --runs <C diagnose id> <E diagnose id>
+   uv run python -m thinkguard.report exits --runs <C diagnose id> <pilot diagnose ids> <E diagnose id>
    ```
 3. Freeze E (#73): upload the checkpoint to a private repo, add it to `configs/frozen/source_manifest.json` at the
    printed revision and set it as the `adapter` of both E-AR and E-SSD in `configs/experiment_registry.yaml`.
    ```bash
-   uv run huggingface-cli upload thinkguard-repro/thinkguard-repro-E <ckpt> --private
+   uv run huggingface-cli upload thinkguard-repro/thinkguard-repro-E <ckpt> --private \
+       --include adapter_config.json adapter_model.safetensors
    ```
 4. Decoder correctness (#80): E-AR and E-SSD at k = 2 and 4, then a trace of each E-SSD run against E-AR's.
    ```bash
