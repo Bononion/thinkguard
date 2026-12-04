@@ -114,7 +114,8 @@ with `<n>` from the train run's `best_checkpoint.json`.
 3. Freeze E (#73): upload the checkpoint to a private repo, add it to `configs/frozen/source_manifest.json` at the
    printed revision and set it as the `adapter` of both E-AR and E-SSD in `configs/experiment_registry.yaml`.
    ```bash
-   uv run huggingface-cli upload thinkguard-repro/thinkguard-repro-E <ckpt> --private
+   uv run huggingface-cli upload thinkguard-repro/thinkguard-repro-E <ckpt> --private \
+       --include adapter_config.json adapter_model.safetensors
    ```
 4. Decoder correctness (#80): E-AR and E-SSD at k = 2 and 4, then a trace of each E-SSD run against E-AR's.
    ```bash

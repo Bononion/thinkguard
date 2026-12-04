@@ -4,6 +4,7 @@ import dataclasses
 
 import pytest
 
+from thinkguard import registry
 from thinkguard.config import load
 from thinkguard.paths import ROOT
 from thinkguard.training.config import TrainConfig
@@ -24,7 +25,9 @@ def test_l_and_c_configs_differ_only_in_mode(name):
      ({"grad_accum": 0}, "positive"), ({"exit_weights": {0: 1.0}}, "exit_weights"),
      ({"exit_weights": {8: -1.0}}, "exit_weights"), ({"parent": "X"}, "parent"), ({"parent": "E-AR"}, "parent")],
 )  # fmt: skip
-def test_train_config_rejects(change, match):
+def test_train_config_rejects(change, match, monkeypatch):
+    untrained = {k: dataclasses.replace(e, adapter=None) for k, e in registry.load().items()}  # E-AR before #73
+    monkeypatch.setattr(registry, "load", lambda: untrained)
     good = dataclasses.asdict(load(TRAIN / "critique.yaml", TrainConfig))
     with pytest.raises(ValueError, match=match):
         TrainConfig(**good | change)

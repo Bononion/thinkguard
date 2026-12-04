@@ -177,6 +177,8 @@ rows), never a test set.
   tolerance; a tie goes to the lighter weight. Exit agreement: exit 16's teacher-forced top-1 agreement with the full
   model over all supervised validation positions (`report exits`, column `all`, #70).
 - Duration (#72): the chosen weight, 1 epoch from C on the train split, scored as L and C.
+- Frozen (#73) before E runs on a test set, as L and C: `checkpoint-445` of run `20261204-0802-train-38c886d2`
+  (epoch 1 of 1), validation `unsafe_f1` 0.886.
 - Draft length `k` (#84), from {2, 4} with `h` = 16, on validation only:
   keep the pairs whose E-SSD token IDs equal E-AR's on every row, or whose every mismatch is a traced near-tie (#80);
   then those that fit in GPU memory; then pick the lowest median end-to-end latency per request. If none is faster
