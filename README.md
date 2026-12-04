@@ -98,7 +98,7 @@ Every number names its run. `results/deviations.md` lists every difference from 
 
 E is C's adapter trained on with the early-exit loss at exit 16; E-AR decodes it greedily, E-SSD self-speculatively
 from exit 16 (protocol.md, Selection rules, Extension). Training needs an A100 (microbatch 8); every timing run uses
-an L4. Until E is registered (step 3), validation commands take `--adapter $THINKGUARD_RUNS/<train id>/checkpoint-<n>`,
+one GPU type (protocol.md, Timing). Until E is registered (step 3), validation commands take `--adapter $THINKGUARD_RUNS/<train id>/checkpoint-<n>`,
 with `<n>` from the train run's `best_checkpoint.json`.
 
 1. Train E (#72); its validation `unsafe_f1` must be within 1 point of C's (protocol.md, Extension):
@@ -125,7 +125,7 @@ with `<n>` from the train run's `best_checkpoint.json`.
    uv run python -m thinkguard.trace --ar <E-AR run> --ssd <E-SSD run>     # once per E-SSD run
    uv run python -m thinkguard.report correctness --runs <trace ids>      # reports/decoder_correctness.md
    ```
-5. Choose k (#84) on an L4 with nothing else on the GPU, by protocol.md's rule (correct, fits, lowest median latency):
+5. Choose k (#84) on the timing GPU with nothing else on it, by protocol.md's rule (correct, fits, lowest median latency):
    ```bash
    uv run python -m thinkguard.benchmark --config configs/decode/finalists_validation.yaml
    uv run python -m thinkguard.report performance --runs <benchmark id>
@@ -142,5 +142,5 @@ with `<n>` from the train run's `best_checkpoint.json`.
    uv run python -m thinkguard.report scores --runs <the 16 earlier ids> <the 8 E ids>
    uv run python -m thinkguard.report all                                  # results/table_adaptation.md
    ```
-7. Performance (#89) on an L4: run the final W1 and W2 benchmark configs, then
+7. Performance (#89) on the timing GPU: run the final W1 and W2 benchmark configs, then
    `uv run python -m thinkguard.report performance --runs <W1 id> <W2 id>` (`results/table_performance.md`).
