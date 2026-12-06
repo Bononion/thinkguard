@@ -111,9 +111,13 @@ def test_a_self_speculative_config_needs_exit_draft_tokens_and_batch_size_1(fiel
 
 @pytest.mark.parametrize("split", TEST_SETS)
 def test_frozen_test_configs_differ_from_rs_only_in_condition(split):
-    """B, L and C run on each test set with the settings R passed the harness gate with (protocol.md, Harness gate)."""
+    """B, L, C and E-AR run on each test set with the settings R passed the harness gate with (protocol.md, Harness
+    gate; Extension: E on the test sets).
+    """
+    conditions = ("R", "B", "L", "C", "E-AR")
     configs = {c: dataclasses.asdict(load(ROOT / f"configs/frozen/{c}_test_{split}.yaml", EvalConfig)) for c in "RBLC"}
-    for c in "BLC":
+    configs["E-AR"] = dataclasses.asdict(load(ROOT / f"configs/frozen/E-AR_test_{split}.yaml", EvalConfig))
+    for c in conditions[1:]:
         assert {k for k in configs[c] if configs[c][k] != configs["R"][k]} == {"condition"}
 
 
