@@ -3,4 +3,4 @@ condition: E-AR
 split: test_wildguardtest
 mode: decision
 max_new_tokens: 128  # protocol.md, Other choices
-batch_size: 1  # as E-SSD, so the drafts are the only difference when their token IDs are compared (#80)
+batch_size: 8  # as C (#63): E-SSD is not run on test, so no token-ID comparison needs batch size 1

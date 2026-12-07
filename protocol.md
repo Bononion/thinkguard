@@ -183,6 +183,8 @@ rows), never a test set.
   keep the pairs whose E-SSD token IDs equal E-AR's on every row, or whose every mismatch is a traced near-tie (#80);
   then those that fit in GPU memory; then pick the lowest median end-to-end latency per request. If none is faster
   than E-AR, the fastest is kept and reported as no gain.
+- E on the test sets (#85): E-AR with C's settings (batch size 8). E-SSD is not run on test before the deadline; its
+  outputs equal E-AR's on validation and smoke up to traced near-ties (#80).
 - Decoder correctness (#80), fixed before E-SSD runs on E:
   - Compared: each row's `generated_ids` of E-SSD and of E-AR, same checkpoint, split, mode and `max_new_tokens`.
     E-AR is decoded at batch size 1 here, as E-SSD is, so the decoding is the only difference. Sets: `validation`
