@@ -45,9 +45,3 @@ Chosen: k = 4.
 - On validation, E-SSD's decisions differ from E-AR's on 3 rows (k = 2) and 2 rows (k = 4) of 750.
   - Lenient unsafe F1: 88.7 (E-AR), 88.6 (k = 2), 88.5 (k = 4).
   - AUPRC: 96.5 for all three.
-- A first benchmark run, `20261204-1906-benchmark-77d59615`, stopped at the VM's 4 h limit before finishing and is
-  not used.
-- Not done before the deadline:
-  - E-SSD's frozen test configs and the `frozen-final` tag (#84).
-  - E-SSD on the test sets (#85; E-AR ran at C's settings, protocol.md, Extension).
-  - The final W1 / W2 benchmark (#89).

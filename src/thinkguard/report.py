@@ -11,7 +11,7 @@ paired_diffs.csv and paper_targets.csv; python -m thinkguard.report categories w
 writes results/table_adaptation.md (question 4). python -m thinkguard.report all writes every one of them.
 python -m thinkguard.report exits --runs <id> [<id> ...] writes reports/exit_diagnostics.md from diagnose runs (#70).
 python -m thinkguard.report performance --runs <id> [<id> ...] writes results/table_performance.md from benchmark
-runs (#89).
+runs (#84).
 python -m thinkguard.report correctness --runs <id> [<id> ...] writes reports/decoder_correctness.md from trace runs
 (#80).
 """

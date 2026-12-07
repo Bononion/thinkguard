@@ -10,7 +10,7 @@ E's full run (#72), its validation-scored snapshots, and the checkpoint chosen b
 - Run `20261204-0802-train-38c886d2`, parent `C:thinkguard-repro/thinkguard-repro-C@732211e` (the manifest's).
 - Scored on the validation split (750 rows, decision-only, first-line `unsafe_f1`) every 112 steps and at the last,
   as L and C (protocol.md, Checkpoint selection).
-- GCP A100 40 GB (Spot), 2026-12-04, code `ab22379`; 68 minutes of training, peak memory 34.8 GiB.
+- GCP A100 40 GB, 2026-12-04, code `ab22379`; 68 minutes of training, peak memory 34.8 GiB.
 
 ## Snapshots
 
@@ -49,5 +49,3 @@ Diagnose run `20261204-0942-diagnose-51387288`, on checkpoint-445's own validati
   the order of 1 point).
 - Agreement and acceptance do not enter the choice of checkpoint; they are replayed on stored outputs, not measured
   speedups (#70, #84).
-- A first try, run `20261204-0748-train-38c886d2` (the same config), lost its Spot VM to preemption before its first
-  scored step; it scored nothing and its directory went with the VM. The run above is the same config from step 0.

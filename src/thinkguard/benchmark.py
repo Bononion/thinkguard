@@ -1,5 +1,5 @@
 """Timing and memory of greedy and self-speculative decoding on one checkpoint (#82; protocol.md, Selection rules,
-Extension: Timing): one raw record per request, aggregated later by report (#89).
+Extension: Timing): one raw record per request, aggregated later by report (#84).
 
 Run from the repo root: python -m thinkguard.benchmark --config configs/decode/<x>.yaml [--adapter <checkpoint dir>]
 Writes runs/<id>/manifest.json and runs/<id>/timing.jsonl (run). Stops before loading the model if a GPU already has

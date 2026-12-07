@@ -94,7 +94,7 @@ uv run python -m thinkguard.report all            # every table built from resul
 
 Every number names its run. `results/deviations.md` lists every difference from the paper.
 
-## Extension: E-AR and E-SSD (#72-#89)
+## Extension: E-AR and E-SSD (#72-#85)
 
 E is C's adapter trained on with the early-exit loss at exit 16; E-AR decodes it greedily, E-SSD self-speculatively
 from exit 16 (protocol.md, Selection rules, Extension). Training needs an A100 (microbatch 8); every timing run uses
@@ -128,19 +128,14 @@ with `<n>` from the train run's `best_checkpoint.json`.
 5. Choose k (#84) on the timing GPU with nothing else on it, by protocol.md's rule (correct, fits, lowest median latency):
    ```bash
    uv run python -m thinkguard.benchmark --config configs/decode/finalists_validation.yaml
-   uv run python -m thinkguard.report performance --runs <benchmark id>
+   uv run python -m thinkguard.report performance --runs <benchmark id>   # results/table_performance.md
    ```
-   Then E-SSD's frozen test configs and the final W1 / W2 benchmark configs are written with that k.
 6. Test (#85) from a pushed commit, then score every condition at once (`report scores` rewrites `scores.csv` from
-   the runs it is given, so pass the 16 earlier ids from `results/scores.csv` too); trace E-SSD against E-AR:
+   the runs it is given, so pass the 16 earlier ids from `results/scores.csv` too):
    ```bash
-   for c in E-AR E-SSD; do for b in beavertails_30k_test toxicchat_0124_test openai_moderation wildguardtest; do
-     uv run python -m thinkguard.evaluate --config configs/frozen/${c}_test_$b.yaml
-   done; done
-   uv run python -m thinkguard.trace --ar <E-AR run> --ssd <E-SSD run>     # once per test set
-   uv run python -m thinkguard.report correctness --runs <every trace id>
-   uv run python -m thinkguard.report scores --runs <the 16 earlier ids> <the 8 E ids>
+   for b in beavertails_30k_test toxicchat_0124_test openai_moderation wildguardtest; do
+     uv run python -m thinkguard.evaluate --config configs/frozen/E-AR_test_$b.yaml
+   done
+   uv run python -m thinkguard.report scores --runs <the 16 earlier ids> <the 4 E-AR ids>
    uv run python -m thinkguard.report all                                  # results/table_adaptation.md
    ```
-7. Performance (#89) on the timing GPU: run the final W1 and W2 benchmark configs, then
-   `uv run python -m thinkguard.report performance --runs <W1 id> <W2 id>` (`results/table_performance.md`).

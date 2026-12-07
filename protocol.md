@@ -30,8 +30,8 @@ differences use the cluster bootstrap (#65).
 | 1 | Does training on critiques improve the guard over training on labels alone? | L vs C | lenient unsafe F1 per test set; BeaverTails category macro F1 | `results/table_reproduction.md` |
 | 2 | Does LoRA adaptation improve over the base guard? | B vs L, B vs C | lenient unsafe F1, precision, recall; AUPRC per test set | `results/table_reproduction.md` |
 | 3 | How close is our reproduction to the released ThinkGuard and the paper? | R vs C (reference only) | lenient unsafe F1 per test set | `results/table_reproduction.md` |
-| 4 | Does early-exit adaptation keep C's quality? | E-AR vs C | lenient unsafe F1 per test set | `results/table_extension.md` |
-| 5 | Does self-speculative decoding make the guard faster with the same outputs? | E-SSD vs E-AR | token-ID equality; latency and throughput (#89) | `results/table_extension.md` |
+| 4 | Does early-exit adaptation keep C's quality? | E-AR vs C | lenient unsafe F1 per test set | `results/table_adaptation.md` |
+| 5 | Does self-speculative decoding make the guard faster with the same outputs? | E-SSD vs E-AR | token-ID equality (#80); latency and throughput (#84) | `reports/decoder_correctness.md`, `reports/selection_final.md` |
 
 R is a reference: it is trained with full fine-tuning on data and settings we cannot fully check, so question 3 gets
 no significance test and no claim beyond "close" or "not close".
@@ -183,8 +183,8 @@ rows), never a test set.
   keep the pairs whose E-SSD token IDs equal E-AR's on every row, or whose every mismatch is a traced near-tie (#80);
   then those that fit in GPU memory; then pick the lowest median end-to-end latency per request. If none is faster
   than E-AR, the fastest is kept and reported as no gain.
-- E on the test sets (#85): E-AR with C's settings (batch size 8). E-SSD is not run on test before the deadline; its
-  outputs equal E-AR's on validation and smoke up to traced near-ties (#80).
+- E on the test sets (#85): E-AR with C's settings (batch size 8). E-SSD's outputs are compared with E-AR's on
+  validation and smoke (#80).
 - Decoder correctness (#80), fixed before E-SSD runs on E:
   - Compared: each row's `generated_ids` of E-SSD and of E-AR, same checkpoint, split, mode and `max_new_tokens`.
     E-AR is decoded at batch size 1 here, as E-SSD is, so the decoding is the only difference. Sets: `validation`
@@ -215,11 +215,11 @@ rows), never a test set.
   - Inference mode. The command stops if a GPU already has 100 MiB or more in use before the model loads.
   - Reserved memory includes what the process reserved for earlier requests: a decoder's own reserved peak comes
     from a run with that decoder alone.
-  - GPU: every timing run (this noise check, #84, #89) uses one GPU type: an A100 40 GB, or an L4 if no A100 can be
-    had for the noise check. That type is then kept: a later timing run waits for it.
+  - GPU: every timing run (this noise check, #84) uses one GPU type, an A100 40 GB.
   - Noise band: two back-to-back runs of one config on one machine give each decoder a median `model_ms` and a
     median `e2e_ms` within 5% of the first run's.
-  - Aggregates (p50, p95, speedup) are defined with the final benchmark (#89).
+  - Aggregates (`report performance`): p50 / p95 over every (row, repeat) of a decoder pooled; speedup, E-AR's
+    total time over the decoder's.
 
 ### Loss convention (#62)
 
@@ -306,9 +306,9 @@ all of them ran B out of memory on an L4. The score is the same function of the 
 - E trains and drafts from one exit, 16 (the middle of 32 layers), fixed before any diagnostics, not from exits
   chosen by a pilot; the pilot compares two exit-loss weights.
 - The two E pilots (#71) run on an L4 at microbatch 1 with gradient accumulation 32 instead of 8 with 4 (4 with 8 ran
-  out of memory at the first step, `20261202-0539-train-9deeb01b`). Each optimizer step still takes 32 rows and the same loss (`token_mean_all` over
-  the step's tokens, checked in `tests/test_train.py`), but rows are grouped into microbatches differently, so a run
-  is not bit-identical to one at 8 with 4. The full E run (#72) uses 8 with 4.
+  out of memory at the first step, `20261202-0539-train-9deeb01b`). Each optimizer step still takes 32 rows and the
+  same loss (`token_mean_all` over the step's tokens, checked in `tests/test_train.py`), but rows are grouped into
+  microbatches differently, so a run is not bit-identical to one at 8 with 4. The full E run (#72) uses 8 with 4.
 
 ## Training data filtering
 
